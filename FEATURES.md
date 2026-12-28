@@ -103,6 +103,17 @@ This document provides a comprehensive list of features for the YouTube Music + 
     - Respects user settings for loading editable or all playlists by default, with an option to load all.
 - **Testable Case**: Import tracks from a file; click "Change" next to the target playlist name; select a different playlist; verify that "Add Selected" adds the tracks to that playlist.
 
+### 2.9 Import Changes from JSON
+- **Feature**: The settings/options page can import a `cambios_youtube.json` file to apply add/remove actions across playlists.
+- **Schema**: Version 1 JSON with a `playlists` array; each playlist has `playlist_id`, `add`, `remove` and `warnings`.
+- **Behavior**:
+    - Entries with `approved: false` are skipped; `warnings` are logged only.
+    - Within each playlist, remove actions are executed before add actions.
+    - Removals resolve each track's `setVideoId` from the current playlist state.
+    - Actions run sequentially; an individual failure does not abort the remaining actions.
+    - Progress is shown via a progress bar and a final summary reports successes and failures.
+- **Testable Case**: In Settings, pick a JSON file and click "Importar cambios" with a YouTube Music tab open; verify the progress bar updates and the summary reports the results.
+
 ---
 
 ## 3. Track Management & Bulk Operations

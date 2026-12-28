@@ -198,6 +198,66 @@ describe('ContentScriptController', () => {
     });
   });
 
+  describe('import changes handling', () => {
+    it('should handle IMPORT_CHANGES_JSON action and return results', async () => {
+      const dummy = Object.create(ContentScriptController.prototype);
+      dummy.importChangesJson = vi.fn().mockResolvedValue({ results: [{ success: true }] });
+      const sendResponse = vi.fn();
+
+      await dummy.handleMessage(
+        { action: CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON, jsonString: '{}' },
+        sendResponse
+      );
+
+      expect(dummy.importChangesJson).toHaveBeenCalledWith('{}');
+      expect(sendResponse).toHaveBeenCalledWith({ results: [{ success: true }] });
+    });
+
+    it('should return failure when the bridge reports an error', async () => {
+      const dummy = Object.create(ContentScriptController.prototype);
+      dummy.importChangesJson = vi.fn().mockResolvedValue({ error: 'bridge down' });
+      const sendResponse = vi.fn();
+
+      await dummy.handleMessage(
+        { action: CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON, jsonString: '{}' },
+        sendResponse
+      );
+
+      expect(sendResponse).toHaveBeenCalledWith({ success: false, message: 'bridge down' });
+    });
+
+    it('should send IMPORT_CHANGES_JSON to the bridge and resolve with its result', async () => {
+      const dummy = Object.create(ContentScriptController.prototype);
+      dummy.pendingImports = new Map();
+      const postSpy = vi.spyOn(window, 'postMessage').mockImplementation((message) => {
+        if (message?.type === CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON) {
+          dummy.resolveImportResult({ requestId: message.requestId, results: [{ success: true }] });
+        }
+      });
+
+      const result = await dummy.importChangesJson('{}');
+
+      expect(result).toEqual({ requestId: expect.any(String), results: [{ success: true }] });
+      expect(postSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ type: CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON, jsonString: '{}' }),
+        '*'
+      );
+      postSpy.mockRestore();
+    });
+
+    it('should forward import progress to extension pages', () => {
+      const dummy = Object.create(ContentScriptController.prototype);
+      const sendSpy = vi.spyOn(chrome.runtime, 'sendMessage').mockImplementation((message, callback) => callback?.());
+
+      dummy.forwardImportProgress(1, 3);
+
+      expect(sendSpy).toHaveBeenCalledWith(
+        { action: CONSTANTS.MESSAGE_TYPES.IMPORT_PROGRESS, done: 1, total: 3 },
+        expect.any(Function)
+      );
+      sendSpy.mockRestore();
+    });
+  });
   describe('setupListeners', () => {
     it('should set up window and chrome runtime message listeners', () => {
       const addEventListenerSpy = vi.spyOn(window, 'addEventListener');

@@ -69,6 +69,10 @@ export const CONSTANTS = {
       FETCH_TOKEN: 'yt-music-plus-fetchTokenBtn',
       CANCEL_TOKEN_MODAL: 'yt-music-plus-cancelTokenModalBtn',
       CLOSE_TOKEN_MODAL: 'yt-music-plus-closeTokenModalBtn',
+      JSON_FILE_INPUT: 'yt-music-plus-jsonFileInput',
+      IMPORT_CHANGES_BTN: 'yt-music-plus-importChangesBtn',
+      IMPORT_PROGRESS: 'yt-music-plus-importProgress',
+      IMPORT_SUMMARY: 'yt-music-plus-importSummary',
     },
     ELEMENT_IDS: {
       PROGRESS_TEXT: 'yt-music-plus-progressText',
@@ -225,5 +229,16 @@ export const CONSTANTS = {
   VERSION: '1.11.0',
   MESSAGE_TYPES: {
     EXT_SETTINGS: 'EXT_SETTINGS',
+    IMPORT_CHANGES_JSON: 'IMPORT_CHANGES_JSON',
+    IMPORT_PROGRESS: 'IMPORT_PROGRESS',
+    IMPORT_RESULT: 'IMPORT_RESULT',
+  },
+  IMPORT: {
+    SUPPORTED_VERSION: 1,
+    ACTIONS: {
+      ADD: 'add',
+      REMOVE: 'remove'
+    },
+    BRIDGE_RESPONSE_TIMEOUT_MS: 120000
   }
 };

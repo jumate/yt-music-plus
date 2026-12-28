@@ -44,6 +44,7 @@
         "scripts/bridge.js",
         "scripts/bridge-ui.js",
         "scripts/track-processor.js",
+        "scripts/change-importer.js",
         "scripts/player-handler.js",
         "scripts/yt-music-api.js",
         "scripts/yt-music-parser.js",

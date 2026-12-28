@@ -461,6 +461,47 @@ async removeItemsFromPlaylist(playlistId, items) {
   }
 
   /**
+   * Alias for adding tracks to a playlist.
+   * @async
+   * @param {string} playlistId - The ID of the playlist
+   * @param {Array<string>} videoIds - Array of video IDs to add
+   * @returns {Promise<boolean>}
+   */
+  async addTracks(playlistId, videoIds) {
+    return this.addItemsToPlaylist(playlistId, videoIds);
+  }
+
+  /**
+   * Removes tracks from a playlist by video ID.
+   * Resolves each setVideoId from the current playlist state.
+   * @async
+   * @param {string} playlistId - The ID of the playlist
+   * @param {Array<string>} videoIds - Array of video IDs to remove
+   * @returns {Promise<boolean>}
+   */
+  async removeTracksByVideoIds(playlistId, videoIds) {
+    if (!videoIds || videoIds.length === 0) return true;
+
+    const items = await this.getPlaylistItems(playlistId);
+    const wanted = new Set(videoIds);
+    const matches = [];
+    const seen = new Set();
+
+    for (const item of items) {
+      if (!item?.videoId || !item?.playlistSetVideoId) continue;
+      if (!wanted.has(item.videoId) || seen.has(item.videoId)) continue;
+      seen.add(item.videoId);
+      matches.push({ videoId: item.videoId, setVideoId: item.playlistSetVideoId });
+    }
+
+    if (matches.length === 0) {
+      throw new Error(`No matching tracks found in playlist ${playlistId} for removal`);
+    }
+
+    return this.removeItemsFromPlaylist(playlistId, matches);
+  }
+
+  /**
    * Extracts playlist ID from current page URL
    */
   getCurrentPlaylistIdFromURL() {

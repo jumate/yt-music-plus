@@ -11,6 +11,7 @@ import { PlayerHandler } from './player-handler.js';
 import { CONSTANTS } from '../utils/constants.js';
 import { MESSAGES } from '../utils/ui-messages.js';
 import { isTokenExpiredError } from '../utils/utils.js';
+import { parseChangesJson, executeActions } from './change-importer.js';
 
 (function () {
   /**
@@ -1172,6 +1173,23 @@ import { isTokenExpiredError } from '../utils/utils.js';
       }
     }
 
+    /**
+     * Imports add/remove changes from a changes JSON string.
+     * @async
+     * @param {string} jsonString - Raw JSON contents
+     * @returns {Promise<Array<Object>>} Per-action results
+     */
+    async importChanges(jsonString) {
+      const actions = parseChangesJson(jsonString);
+      return executeActions(actions, this.ytMusicAPI, (done, total) => {
+        window.postMessage({
+          type: CONSTANTS.MESSAGE_TYPES.IMPORT_PROGRESS,
+          done,
+          total
+        }, '*');
+      });
+    }
+
     async findReplacementsForLocalTracks() {
       if (!this.localTracks || this.localTracks.length === 0) return;
       this.session.isCancelled = false;
@@ -1212,6 +1230,24 @@ import { isTokenExpiredError } from '../utils/utils.js';
           window.bridgeInstance.version = event.data.version;
           window.bridgeInstance.ui.setVersion(event.data.version);
         }
+      }
+      if (event.data?.type === CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON) {
+        const { jsonString, requestId } = event.data;
+        window.bridgeInstance.importChanges(jsonString)
+          .then((results) => {
+            window.postMessage({
+              type: CONSTANTS.MESSAGE_TYPES.IMPORT_RESULT,
+              requestId,
+              results
+            }, '*');
+          })
+          .catch((error) => {
+            window.postMessage({
+              type: CONSTANTS.MESSAGE_TYPES.IMPORT_RESULT,
+              requestId,
+              error: error.message
+            }, '*');
+          });
       }
     } catch (error) {
       // Handle message errors silently

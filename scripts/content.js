@@ -18,6 +18,7 @@ class ContentScriptController {
     this.storageManager = new StorageManager();
     this.extSettings = { ...CONSTANTS.SETTINGS.DEFAULT };
     this.popupManager = null;
+    this.pendingImports = new Map();
 
     this.setupListeners();
     this.init();
@@ -93,18 +94,26 @@ class ContentScriptController {
     window.addEventListener('message', (event) => {
       if (event.source !== window) return;
 
-      if (event.data.type === 'BRIDGE_LOADED') {
+      if (event.data?.type === 'BRIDGE_LOADED') {
         this.notifyBackgroundOfContentScript();
         // Send current settings to bridge
         try {
-          window.postMessage({ 
-            type: CONSTANTS.MESSAGE_TYPES.EXT_SETTINGS, 
+          window.postMessage({
+            type: CONSTANTS.MESSAGE_TYPES.EXT_SETTINGS,
             settings: this.extSettings,
             version: chrome.runtime.getManifest().version
           }, '*');
         } catch (error) {
           // Message posting may fail in certain contexts
         }
+      }
+
+      if (event.data?.type === CONSTANTS.MESSAGE_TYPES.IMPORT_PROGRESS) {
+        this.forwardImportProgress(event.data.done, event.data.total);
+      }
+
+      if (event.data?.type === CONSTANTS.MESSAGE_TYPES.IMPORT_RESULT) {
+        this.resolveImportResult(event.data);
       }
     });
 
@@ -127,6 +136,66 @@ class ContentScriptController {
     } catch (error) {
       // Notification failed - this is acceptable
     }
+  }
+
+  /**
+   * Forwards import progress updates to extension pages (options)
+   * @param {number} done - Completed actions
+   * @param {number} total - Total actions
+   */
+  forwardImportProgress(done, total) {
+    try {
+      chrome.runtime.sendMessage({
+        action: CONSTANTS.MESSAGE_TYPES.IMPORT_PROGRESS,
+        done,
+        total
+      }, () => {
+        // Ignore listeners absence / errors
+        void chrome.runtime.lastError;
+      });
+    } catch (error) {
+      // Progress forwarding is best-effort
+    }
+  }
+
+  /**
+   * Resolves the pending import request when the bridge reports its result
+   * @param {Object} data - IMPORT_RESULT message payload
+   */
+  resolveImportResult(data) {
+    if (!this.pendingImports) return;
+    const resolver = this.pendingImports.get(data.requestId);
+    if (!resolver) return;
+    this.pendingImports.delete(data.requestId);
+    resolver(data);
+  }
+
+  /**
+   * Sends an import request to the bridge and waits for its result
+   * @param {string} jsonString - Raw changes JSON contents
+   * @returns {Promise<Object>} Bridge result ({ results } or { error })
+   */
+  importChangesJson(jsonString) {
+    if (!this.pendingImports) this.pendingImports = new Map();
+    const requestId = `import-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingImports.delete(requestId);
+        resolve({ error: 'No response from YouTube Music bridge' });
+      }, CONSTANTS.IMPORT.BRIDGE_RESPONSE_TIMEOUT_MS);
+
+      this.pendingImports.set(requestId, (data) => {
+        clearTimeout(timer);
+        resolve(data);
+      });
+
+      window.postMessage({
+        type: CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON,
+        jsonString,
+        requestId
+      }, '*');
+    });
   }
 
   /**
@@ -166,6 +235,16 @@ class ContentScriptController {
         case 'refreshAllPlaylists':
           sendResponse({ success: true });
           break;
+
+        case CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON: {
+          const result = await this.importChangesJson(message.jsonString);
+          if (result?.error) {
+            sendResponse({ success: false, message: result.error });
+          } else {
+            sendResponse({ results: result?.results || [] });
+          }
+          break;
+        }
 
         default:
           sendResponse({ success: false, message: 'Unknown action' });

@@ -279,6 +279,43 @@ describe('YTMusicAPI', () => {
     });
   });
 
+  describe('addTracks', () => {
+    it('should delegate to addItemsToPlaylist', async () => {
+      const spy = vi.spyOn(api, 'addItemsToPlaylist').mockResolvedValue(true);
+      const result = await api.addTracks('PL123', ['vid1']);
+      expect(result).toBe(true);
+      expect(spy).toHaveBeenCalledWith('PL123', ['vid1']);
+    });
+  });
+
+  describe('removeTracksByVideoIds', () => {
+    it('should return true for empty videoIds', async () => {
+      const result = await api.removeTracksByVideoIds('PL123', []);
+      expect(result).toBe(true);
+    });
+
+    it('should resolve setVideoId from playlist items and remove matches', async () => {
+      vi.spyOn(api, 'getPlaylistItems').mockResolvedValue([
+        { videoId: 'vid1', playlistSetVideoId: 'set1', name: 'A' },
+        { videoId: 'vid2', playlistSetVideoId: 'set2', name: 'B' }
+      ]);
+      const removeSpy = vi.spyOn(api, 'removeItemsFromPlaylist').mockResolvedValue(true);
+
+      const result = await api.removeTracksByVideoIds('PL123', ['vid1', 'missing']);
+
+      expect(result).toBe(true);
+      expect(removeSpy).toHaveBeenCalledWith('PL123', [{ videoId: 'vid1', setVideoId: 'set1' }]);
+    });
+
+    it('should throw when no matching tracks are found', async () => {
+      vi.spyOn(api, 'getPlaylistItems').mockResolvedValue([
+        { videoId: 'vid2', playlistSetVideoId: 'set2', name: 'B' }
+      ]);
+
+      await expect(api.removeTracksByVideoIds('PL123', ['missing']))
+        .rejects.toThrow('No matching tracks found');
+    });
+  });
   describe('searchMusic', () => {
     it('should build query string correctly using Track instance', async () => {
       global.fetch.mockResolvedValue({
