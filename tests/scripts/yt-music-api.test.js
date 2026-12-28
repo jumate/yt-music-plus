@@ -280,18 +280,60 @@ describe('YTMusicAPI', () => {
   });
 
   describe('addTracks', () => {
-    it('should delegate to addItemsToPlaylist', async () => {
-      const spy = vi.spyOn(api, 'addItemsToPlaylist').mockResolvedValue(true);
+    it('should return an empty result for empty videoIds', async () => {
+      const result = await api.addTracks('PL123', []);
+      expect(result).toEqual({ added: 0, skipped: [] });
+    });
+
+    it('should skip video ids already present in the playlist', async () => {
+      vi.spyOn(api, 'getPlaylistItems').mockResolvedValue([
+        { videoId: 'vid1', playlistSetVideoId: 'set1', name: 'A' }
+      ]);
+      const addSpy = vi.spyOn(api, 'addItemsToPlaylist').mockResolvedValue(true);
+
+      const result = await api.addTracks('PL123', ['vid1', 'vid2', 'vid2']);
+
+      expect(result).toEqual({ added: 1, skipped: ['vid1'] });
+      expect(addSpy).toHaveBeenCalledWith('PL123', ['vid2']);
+    });
+
+    it('should not call the API when every track already exists', async () => {
+      vi.spyOn(api, 'getPlaylistItems').mockResolvedValue([
+        { videoId: 'vid1', playlistSetVideoId: 'set1', name: 'A' }
+      ]);
+      const addSpy = vi.spyOn(api, 'addItemsToPlaylist').mockResolvedValue(true);
+
       const result = await api.addTracks('PL123', ['vid1']);
-      expect(result).toBe(true);
-      expect(spy).toHaveBeenCalledWith('PL123', ['vid1']);
+
+      expect(result).toEqual({ added: 0, skipped: ['vid1'] });
+      expect(addSpy).not.toHaveBeenCalled();
+    });
+
+    it('should throw when the bulk add does not succeed', async () => {
+      vi.spyOn(api, 'getPlaylistItems').mockResolvedValue([]);
+      vi.spyOn(api, 'addItemsToPlaylist').mockResolvedValue(false);
+
+      await expect(api.addTracks('PL123', ['vid1']))
+        .rejects.toThrow('Failed to add tracks to playlist PL123');
+    });
+
+    it('should compute the result without applying changes when dryRun is true', async () => {
+      vi.spyOn(api, 'getPlaylistItems').mockResolvedValue([
+        { videoId: 'vid1', playlistSetVideoId: 'set1', name: 'A' }
+      ]);
+      const addSpy = vi.spyOn(api, 'addItemsToPlaylist').mockResolvedValue(true);
+
+      const result = await api.addTracks('PL123', ['vid1', 'vid2'], { dryRun: true });
+
+      expect(result).toEqual({ added: 1, skipped: ['vid1'] });
+      expect(addSpy).not.toHaveBeenCalled();
     });
   });
 
   describe('removeTracksByVideoIds', () => {
-    it('should return true for empty videoIds', async () => {
+    it('should return an empty result for empty videoIds', async () => {
       const result = await api.removeTracksByVideoIds('PL123', []);
-      expect(result).toBe(true);
+      expect(result).toEqual({ removed: 0, skipped: [] });
     });
 
     it('should resolve setVideoId from playlist items and remove matches', async () => {
@@ -303,19 +345,45 @@ describe('YTMusicAPI', () => {
 
       const result = await api.removeTracksByVideoIds('PL123', ['vid1', 'missing']);
 
-      expect(result).toBe(true);
+      expect(result).toEqual({ removed: 1, skipped: ['missing'] });
       expect(removeSpy).toHaveBeenCalledWith('PL123', [{ videoId: 'vid1', setVideoId: 'set1' }]);
     });
 
-    it('should throw when no matching tracks are found', async () => {
+    it('should report skipped tracks when nothing matches without throwing', async () => {
       vi.spyOn(api, 'getPlaylistItems').mockResolvedValue([
         { videoId: 'vid2', playlistSetVideoId: 'set2', name: 'B' }
       ]);
+      const removeSpy = vi.spyOn(api, 'removeItemsFromPlaylist').mockResolvedValue(true);
 
-      await expect(api.removeTracksByVideoIds('PL123', ['missing']))
-        .rejects.toThrow('No matching tracks found');
+      const result = await api.removeTracksByVideoIds('PL123', ['missing']);
+
+      expect(result).toEqual({ removed: 0, skipped: ['missing'] });
+      expect(removeSpy).not.toHaveBeenCalled();
+    });
+
+    it('should throw when the bulk remove does not succeed', async () => {
+      vi.spyOn(api, 'getPlaylistItems').mockResolvedValue([
+        { videoId: 'vid1', playlistSetVideoId: 'set1', name: 'A' }
+      ]);
+      vi.spyOn(api, 'removeItemsFromPlaylist').mockResolvedValue(false);
+
+      await expect(api.removeTracksByVideoIds('PL123', ['vid1']))
+        .rejects.toThrow('Failed to remove tracks from playlist PL123');
+    });
+
+    it('should compute the result without applying changes when dryRun is true', async () => {
+      vi.spyOn(api, 'getPlaylistItems').mockResolvedValue([
+        { videoId: 'vid1', playlistSetVideoId: 'set1', name: 'A' }
+      ]);
+      const removeSpy = vi.spyOn(api, 'removeItemsFromPlaylist').mockResolvedValue(true);
+
+      const result = await api.removeTracksByVideoIds('PL123', ['vid1', 'gone'], { dryRun: true });
+
+      expect(result).toEqual({ removed: 1, skipped: ['gone'] });
+      expect(removeSpy).not.toHaveBeenCalled();
     });
   });
+
   describe('searchMusic', () => {
     it('should build query string correctly using Track instance', async () => {
       global.fetch.mockResolvedValue({

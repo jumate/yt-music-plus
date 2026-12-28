@@ -259,10 +259,14 @@ describe('UIHelper', () => {
       expect(checkbox.checked).toBe(false);
     });
 
-    it('should disable checkbox if no replacement and not in list-only/duplicate mode', () => {
+    it('should keep checkbox enabled without a replacement so the original track can still be removed', () => {
       const row = MediaGridRow.render({ name: 'O' }, { name: 'No repl' });
       const checkbox = row.querySelector('.yt-music-plus-item-checkbox');
-      expect(checkbox.disabled).toBe(true);
+      expect(checkbox.disabled).toBe(false);
+      expect(checkbox.checked).toBe(false);
+
+      row.querySelector('.yt-music-plus-grid-col-original').click();
+      expect(checkbox.checked).toBe(true);
     });
     
     it('should NOT disable checkbox in list-only mode even if no replacement', () => {

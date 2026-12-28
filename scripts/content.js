@@ -3,6 +3,7 @@ import { MessageManager } from '../utils/messages.js';
 import { StorageManager } from '../utils/storage.js';
 import { PopupManager } from '../utils/popup-manager.js';
 import { CONSTANTS } from '../utils/constants.js';
+import { summarizeResults } from './change-importer.js';
 import bridgeUrl from './bridge.js?script&module';
 import popupHtmlUrl from '../html/in-site-popup.html?url';
 import '../styles/in-site-popup.scss';
@@ -18,7 +19,6 @@ class ContentScriptController {
     this.storageManager = new StorageManager();
     this.extSettings = { ...CONSTANTS.SETTINGS.DEFAULT };
     this.popupManager = null;
-    this.pendingImports = new Map();
 
     this.setupListeners();
     this.init();
@@ -108,12 +108,8 @@ class ContentScriptController {
         }
       }
 
-      if (event.data?.type === CONSTANTS.MESSAGE_TYPES.IMPORT_PROGRESS) {
-        this.forwardImportProgress(event.data.done, event.data.total);
-      }
-
-      if (event.data?.type === CONSTANTS.MESSAGE_TYPES.IMPORT_RESULT) {
-        this.resolveImportResult(event.data);
+      if (event.data?.type === CONSTANTS.MESSAGE_TYPES.IMPORT_LOG) {
+        this.recordImportLog(event.data.results);
       }
     });
 
@@ -139,63 +135,41 @@ class ContentScriptController {
   }
 
   /**
-   * Forwards import progress updates to extension pages (options)
-   * @param {number} done - Completed actions
-   * @param {number} total - Total actions
+   * Persists the last import results in chrome.storage so they can be reviewed
+   * from an extension page console after the import finishes.
+   * @async
+   * @param {Array<Object>} results - Per-action results
    */
-  forwardImportProgress(done, total) {
+  async recordImportLog(results) {
     try {
-      chrome.runtime.sendMessage({
-        action: CONSTANTS.MESSAGE_TYPES.IMPORT_PROGRESS,
-        done,
-        total
-      }, () => {
-        // Ignore listeners absence / errors
-        void chrome.runtime.lastError;
+      if (!this.storageManager) return;
+      const summary = summarizeResults(results);
+      const sanitized = (Array.isArray(results) ? results : []).map((result) => ({
+        success: !!result.success,
+        skipped: !!result.skipped,
+        action: {
+          type: result.action?.type || null,
+          playlistId: result.action?.playlistId || null,
+          videoId: result.action?.videoId || null,
+          title: result.action?.title || '',
+          artist: result.action?.artist || ''
+        },
+        error: result.error || null
+      }));
+
+      await this.storageManager.set({
+        [CONSTANTS.STORAGE_KEYS.LAST_IMPORT_LOG]: {
+          finishedAt: new Date().toISOString(),
+          total: summary.total,
+          succeeded: summary.succeeded,
+          skipped: summary.skipped,
+          failed: summary.failed,
+          results: sanitized
+        }
       });
     } catch (error) {
-      // Progress forwarding is best-effort
+      // Logging is best-effort and must never break the page
     }
-  }
-
-  /**
-   * Resolves the pending import request when the bridge reports its result
-   * @param {Object} data - IMPORT_RESULT message payload
-   */
-  resolveImportResult(data) {
-    if (!this.pendingImports) return;
-    const resolver = this.pendingImports.get(data.requestId);
-    if (!resolver) return;
-    this.pendingImports.delete(data.requestId);
-    resolver(data);
-  }
-
-  /**
-   * Sends an import request to the bridge and waits for its result
-   * @param {string} jsonString - Raw changes JSON contents
-   * @returns {Promise<Object>} Bridge result ({ results } or { error })
-   */
-  importChangesJson(jsonString) {
-    if (!this.pendingImports) this.pendingImports = new Map();
-    const requestId = `import-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.pendingImports.delete(requestId);
-        resolve({ error: 'No response from YouTube Music bridge' });
-      }, CONSTANTS.IMPORT.BRIDGE_RESPONSE_TIMEOUT_MS);
-
-      this.pendingImports.set(requestId, (data) => {
-        clearTimeout(timer);
-        resolve(data);
-      });
-
-      window.postMessage({
-        type: CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON,
-        jsonString,
-        requestId
-      }, '*');
-    });
   }
 
   /**
@@ -235,16 +209,6 @@ class ContentScriptController {
         case 'refreshAllPlaylists':
           sendResponse({ success: true });
           break;
-
-        case CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON: {
-          const result = await this.importChangesJson(message.jsonString);
-          if (result?.error) {
-            sendResponse({ success: false, message: result.error });
-          } else {
-            sendResponse({ results: result?.results || [] });
-          }
-          break;
-        }
 
         default:
           sendResponse({ success: false, message: 'Unknown action' });

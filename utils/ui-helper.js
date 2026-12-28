@@ -184,20 +184,13 @@ export class MediaGridRow {
     row.querySelector(`.${CONSTANTS.UI.CLASSES.GRID_COL_SERIAL}`).textContent = serialNumber;
 
     const checkbox = row.querySelector(`.${CONSTANTS.UI.CLASSES.ITEM_CHECKBOX}`);
-    const isListOnlyMode = document.querySelector(`.${CONSTANTS.UI.CLASSES.ITEMS_GRID_WRAPPER}`)?.classList.contains(CONSTANTS.UI.CLASSES.LIST_ONLY_MODE);
-    const isDuplicateMode = document.querySelector(`.${CONSTANTS.UI.CLASSES.ITEMS_GRID_WRAPPER}`)?.classList.contains(CONSTANTS.UI.CLASSES.DUPLICATE_TRACK_MODE);
     const hasReplacement = replacementMedia && replacementMedia.videoId;
-    const isPending = replacementMedia && replacementMedia.isPending;
     const isGoodMatch = replacementMedia ? replacementMedia.isGoodMatch !== false : true;
     const isDuplicate = replacementMedia && replacementMedia.isDuplicate;
 
     checkbox.checked = replacementMedia && replacementMedia.isChecked !== undefined 
       ? replacementMedia.isChecked 
       : (!!hasReplacement && isGoodMatch && !isDuplicate);
-
-    if (!isListOnlyMode && !isDuplicateMode && !hasReplacement && !isPending) {
-      checkbox.disabled = true;
-    }
     const originalCol = row.querySelector(`.${CONSTANTS.UI.CLASSES.GRID_COL_ORIGINAL}`);
     originalCol.addEventListener('click', (e) => {
       if (e.target.closest('a') || e.target.closest(CONSTANTS.UI.SELECTORS.CONTROL_BTN)) return;

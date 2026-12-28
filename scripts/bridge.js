@@ -11,7 +11,7 @@ import { PlayerHandler } from './player-handler.js';
 import { CONSTANTS } from '../utils/constants.js';
 import { MESSAGES } from '../utils/ui-messages.js';
 import { isTokenExpiredError } from '../utils/utils.js';
-import { parseChangesJson, executeActions } from './change-importer.js';
+import { parseChangesJson, executeActions, summarizeResults } from './change-importer.js';
 
 (function () {
   /**
@@ -209,6 +209,8 @@ import { parseChangesJson, executeActions } from './change-importer.js';
       this.isFetchingPlaylists = false;
       this.localTracks = [];
       this.pendingAction = null;
+      this.pendingImportJson = null;
+      this.isImportingJson = false;
       this.extSettings = {
         showPlaylistButton: true,
         showNavButton: true
@@ -575,6 +577,22 @@ import { parseChangesJson, executeActions } from './change-importer.js';
       this.attachButtonListener(CONSTANTS.UI.BUTTON_IDS.IMPORT_FROM_FILE, () => {
         document.getElementById(CONSTANTS.UI.BUTTON_IDS.IMPORT_FILE_INPUT)?.click();
       });
+
+      this.attachButtonListener(CONSTANTS.UI.BUTTON_IDS.OPEN_IMPORT_JSON, () => this.showImportJsonScreen());
+      this.attachButtonListener(CONSTANTS.UI.BUTTON_IDS.IMPORT_JSON_BACK, () => this.hideImportJsonScreen());
+      this.attachButtonListener(CONSTANTS.UI.BUTTON_IDS.IMPORT_JSON_SELECT_FILE, () => {
+        const input = document.getElementById(CONSTANTS.UI.BUTTON_IDS.IMPORT_JSON_FILE_INPUT);
+        if (!input) return;
+        input.value = '';
+        input.click();
+      });
+      this.attachButtonListener(CONSTANTS.UI.BUTTON_IDS.IMPORT_JSON_APPLY, () => this.applyImportJson());
+
+      const importJsonInput = document.getElementById(CONSTANTS.UI.BUTTON_IDS.IMPORT_JSON_FILE_INPUT);
+      if (importJsonInput && importJsonInput.dataset.ytMusicPlusListenerAttached !== 'true') {
+        importJsonInput.dataset.ytMusicPlusListenerAttached = 'true';
+        importJsonInput.addEventListener('change', (e) => this.handleImportJsonFileSelected(e));
+      }
 
       this.attachButtonListener(CONSTANTS.UI.BUTTON_IDS.SELECT_TARGET_PLAYLIST, () => this.showPlaylistSelectionForTarget());
       this.attachButtonListener(CONSTANTS.UI.BUTTON_IDS.CANCEL_TARGET_SELECTION, () => this.cancelTargetSelection());
@@ -1177,17 +1195,120 @@ import { parseChangesJson, executeActions } from './change-importer.js';
      * Imports add/remove changes from a changes JSON string.
      * @async
      * @param {string} jsonString - Raw JSON contents
+     * @param {{ simulate?: boolean }} [options] - simulate: report changes without applying them
      * @returns {Promise<Array<Object>>} Per-action results
      */
-    async importChanges(jsonString) {
+    async importChanges(jsonString, { simulate = false } = {}) {
       const actions = parseChangesJson(jsonString);
-      return executeActions(actions, this.ytMusicAPI, (done, total) => {
-        window.postMessage({
-          type: CONSTANTS.MESSAGE_TYPES.IMPORT_PROGRESS,
-          done,
-          total
-        }, '*');
-      });
+      console.log(`[Import] ${simulate ? 'Simulating' : 'Starting'} import with ${actions.length} action(s)`);
+
+      const results = await executeActions(actions, this.ytMusicAPI, (done, total) => {
+        this.ui.updateImportJsonProgress(done, total);
+        const verb = simulate ? 'Simulando' : 'Importando';
+        this.ui.setProgressText(`${verb} ${done} de ${total}...`);
+      }, console, { simulate });
+
+      const summary = summarizeResults(results);
+      console.log(`[Import] Finished (${simulate ? 'simulation' : 'applied'}): ${summary.succeeded} ok, ${summary.skipped} skipped, ${summary.failed} failed (total ${summary.total})`);
+
+      if (!simulate) {
+        window.postMessage({ type: CONSTANTS.MESSAGE_TYPES.IMPORT_LOG, results }, '*');
+      }
+      return results;
+    }
+
+    /**
+     * Opens the dedicated Import JSON Changes screen
+     */
+    showImportJsonScreen() {
+      this.pendingImportJson = null;
+      this.ui.setImportJsonScreenVisibility(true);
+      this.ui.updatePopupTitle('Importar JSON Cambios');
+      this.ui.resetImportJsonScreen();
+    }
+
+    /**
+     * Closes the Import JSON screen and returns to the playlist selection screen
+     */
+    hideImportJsonScreen() {
+      this.ui.setImportJsonScreenVisibility(false);
+      this.ui.setPlaylistScreenVisibility(true);
+      this.ui.updatePopupTitle('');
+    }
+
+    /**
+     * Handles a selected JSON file: validates it and shows a visible load message.
+     * @async
+     * @param {Event} event - File input change event
+     */
+    async handleImportJsonFileSelected(event) {
+      const file = event?.target?.files?.[0];
+      this.pendingImportJson = null;
+      this.ui.resetImportJsonProgress();
+      this.ui.resetImportJsonSummary();
+      this.ui.setImportJsonApplyEnabled(false);
+
+      if (!file) {
+        this.ui.setImportJsonFileName('');
+        this.ui.setImportJsonFileStatus('', 'hidden');
+        return;
+      }
+
+      this.ui.setImportJsonFileName(file.name);
+
+      try {
+        const jsonString = await file.text();
+        const actions = parseChangesJson(jsonString);
+        const playlistCount = new Set(actions.map((action) => action.playlistId)).size;
+
+        if (actions.length === 0) {
+          this.ui.setImportJsonFileStatus('JSON cargado correctamente, pero no contiene acciones aprobadas para aplicar.', 'error');
+          return;
+        }
+
+        const removeCount = actions.filter((action) => action.type === CONSTANTS.IMPORT.ACTIONS.REMOVE).length;
+        const addCount = actions.length - removeCount;
+
+        this.pendingImportJson = { fileName: file.name, jsonString, actions };
+        this.ui.setImportJsonFileStatus(
+          `JSON cargado correctamente: ${playlistCount} playlist(s), ${actions.length} acciones (${removeCount} borrar, ${addCount} añadir).`,
+          'success'
+        );
+        this.ui.setImportJsonApplyEnabled(true);
+      } catch (error) {
+        this.ui.setImportJsonFileStatus(`JSON no válido: ${error.message}`, 'error');
+      }
+    }
+
+    /**
+     * Applies (or simulates) the loaded JSON changes
+     * @async
+     */
+    async applyImportJson() {
+      if (!this.pendingImportJson || this.isImportingJson) return;
+
+      const simulate = this.ui.isImportJsonSimulateChecked();
+      this.isImportingJson = true;
+      this.ui.setImportJsonApplyEnabled(false);
+      this.ui.resetImportJsonSummary();
+
+      if (!simulate) this.disableReload();
+
+      try {
+        const results = await this.importChanges(this.pendingImportJson.jsonString, { simulate });
+        this.ui.displayImportJsonResults(results, simulate);
+      } catch (error) {
+        if (this.isTokenExpiredError(error)) {
+          this.ui.setImportJsonFileStatus('El token ha caducado. Reintenta la importación.', 'error');
+        } else {
+          this.ui.setImportJsonFileStatus(`Error durante la importación: ${error.message}`, 'error');
+        }
+      } finally {
+        this.isImportingJson = false;
+        this.ui.setProgressText('');
+        this.ui.setImportJsonApplyEnabled(true);
+        if (!simulate) this.enableReload();
+      }
     }
 
     async findReplacementsForLocalTracks() {
@@ -1230,24 +1351,6 @@ import { parseChangesJson, executeActions } from './change-importer.js';
           window.bridgeInstance.version = event.data.version;
           window.bridgeInstance.ui.setVersion(event.data.version);
         }
-      }
-      if (event.data?.type === CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON) {
-        const { jsonString, requestId } = event.data;
-        window.bridgeInstance.importChanges(jsonString)
-          .then((results) => {
-            window.postMessage({
-              type: CONSTANTS.MESSAGE_TYPES.IMPORT_RESULT,
-              requestId,
-              results
-            }, '*');
-          })
-          .catch((error) => {
-            window.postMessage({
-              type: CONSTANTS.MESSAGE_TYPES.IMPORT_RESULT,
-              requestId,
-              error: error.message
-            }, '*');
-          });
       }
     } catch (error) {
       // Handle message errors silently

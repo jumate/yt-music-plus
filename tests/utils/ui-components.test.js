@@ -126,12 +126,14 @@ describe('UI Components', () => {
       expect(checkbox.dataset.userInteracted).toBe('true');
     });
 
-    it('should disable checkbox if no replacement and not in list-only mode', () => {
+    it('should keep checkbox enabled without a replacement so the track can still be removed', () => {
       const original = { name: 'Orig' };
       const row = MediaGridRow.render(original, null);
       const checkbox = row.querySelector('.yt-music-plus-item-checkbox');
       
-      expect(checkbox.disabled).toBe(true);
+      expect(checkbox.disabled).toBe(false);
+      row.querySelector('.yt-music-plus-grid-col-original').click();
+      expect(checkbox.checked).toBe(true);
     });
 
     it('should NOT disable checkbox if no replacement but in list-only mode', () => {

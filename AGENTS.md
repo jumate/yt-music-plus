@@ -27,11 +27,12 @@ Este fork añade la funcionalidad de importar cambios desde JSON
 (`cambios_youtube.json`) a las playlists de YouTube Music.
 
 Archivos nuevos o modificados respecto al proyecto original:
-- `scripts/change-importer.js` — lógica pura de parseo y ejecución de acciones.
-- `scripts/yt-music-api.js` — extendido con `removeTracksByVideoIds`.
-- `options.js` / `options.html` — UI de importación de JSON.
-- `scripts/bridge.js` — manejo del mensaje `IMPORT_CHANGES_JSON`.
-- `scripts/content.js` — integración y ejecución.
+- `scripts/change-importer.js` — lógica pura de parseo, ejecución de acciones (con batching por playlist y opción `simulate`) y resumen.
+- `scripts/yt-music-api.js` — extendido con `removeTracksByVideoIds` y `addTracks` (dedupe en cliente, ambos con `dryRun` para simulación).
+- `html/in-site-popup.html` / `styles/in-site-popup.scss` — pantalla exclusiva "Importar JSON Cambios" dentro del popup in-page (botón en el footer de selección de playlists).
+- `scripts/bridge.js` / `scripts/bridge-ui.js` — lógica y UI de esa pantalla: validación del JSON al cargarlo, modo simulación, progreso y resumen.
+- `scripts/content.js` — persiste el último log de importación en `chrome.storage.local`.
+- `utils/popup-manager.js` — oculta la pantalla de importación al cambiar de pantalla.
 
 Convenciones a respetar en este fork:
 - Primero bajas, después altas, dentro de cada playlist.

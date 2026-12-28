@@ -229,56 +229,7 @@
       font-size: 11px;
       color: #666666;
     }
-    .yt-music-plus-hidden {
-      display: none !important;
-    }
-
-    .yt-music-plus-import-actions {
-      display: flex;
-      gap: 12px;
-      margin-top: 16px;
-    }
-
-    .yt-music-plus-btn-import {
-      background: #ffffff;
-      color: #000000;
-      font-weight: 600;
-    }
-
-    .yt-music-plus-btn-import:hover {
-      background: #f0f0f0;
-      transform: translateY(-1px);
-    }
-
-    .yt-music-plus-import-progress {
-      width: 100%;
-      margin-top: 16px;
-    }
-
-    .yt-music-plus-import-summary {
-      margin-top: 16px;
-      padding: 12px;
-      border-radius: 6px;
-      font-size: 13px;
-    }
-
-    .yt-music-plus-import-summary.success {
-      background: #1a4d1a;
-      color: #90ee90;
-      border: 1px solid #2d5a2d;
-    }
-
-    .yt-music-plus-import-summary.error {
-      background: #4d1a1a;
-      color: #ff6b6b;
-      border: 1px solid #5a2d2d;
-    }
-
-    .yt-music-plus-import-summary.info {
-      background: #1a1a4d;
-      color: #6b6bff;
-      border: 1px solid #2d2d5a;
-    }  </style>
+  </style>
 </head>
 <body>
   <div class="yt-music-plus-container">
@@ -331,20 +282,6 @@
           <button type="reset" class="yt-music-plus-btn-reset">Reset to Defaults</button>
         </div>
       </form>
-
-      <section class="yt-music-plus-section yt-music-plus-import-section">
-        <h2>Import changes from JSON</h2>
-        <div class="yt-music-plus-setting-group">
-          <label for="yt-music-plus-jsonFileInput">Changes JSON file</label>
-          <input type="file" id="yt-music-plus-jsonFileInput" accept=".json">
-          <p class="yt-music-plus-info-text">Select a changes JSON file to apply approved add/remove actions to your playlists. Open a YouTube Music tab first.</p>
-        </div>
-        <div class="yt-music-plus-import-actions">
-          <button type="button" id="yt-music-plus-importChangesBtn" class="yt-music-plus-btn-import">Importar cambios</button>
-        </div>
-        <progress id="yt-music-plus-importProgress" class="yt-music-plus-import-progress yt-music-plus-hidden" max="100" value="0"></progress>
-        <div id="yt-music-plus-importSummary" class="yt-music-plus-import-summary yt-music-plus-hidden"></div>
-      </section>
     </main>
 
     <footer class="yt-music-plus-options-footer">

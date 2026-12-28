@@ -116,6 +116,35 @@
             </form>
             </div>
 
+            <!-- Import JSON Changes Screen -->
+            <div id="yt-music-plus-importJsonScreen" class="yt-music-plus-import-json-screen yt-music-plus-hidden">
+                <div class="yt-music-plus-details-header">
+                    <button id="yt-music-plus-importJsonBackBtn" class="yt-music-plus-btn yt-music-plus-btn-primary yt-music-plus-back-button" type="button" aria-label="Back to playlists">← Back</button>
+                </div>
+                <div class="yt-music-plus-import-json-content">
+                    <h3 class="yt-music-plus-import-json-title">Importar cambios desde JSON</h3>
+                    <p class="yt-music-plus-import-json-help">Selecciona un archivo cambios_youtube.json (versión 1). En cada playlist los borrados se aplican antes que los añadidos; los vídeos que ya existan no se duplican.</p>
+                    <input type="file" id="yt-music-plus-importJsonFileInput" class="yt-music-plus-hidden" accept=".json,application/json" />
+                    <div class="yt-music-plus-import-json-file-row">
+                        <button id="yt-music-plus-importJsonSelectFileBtn" class="yt-music-plus-btn yt-music-plus-btn-primary" type="button">Seleccionar archivo</button>
+                        <span id="yt-music-plus-importJsonFileName" class="yt-music-plus-import-json-file-name">Ningún archivo seleccionado</span>
+                    </div>
+                    <div id="yt-music-plus-importJsonFileStatus" class="yt-music-plus-import-json-status yt-music-plus-hidden"></div>
+                    <label class="yt-music-plus-import-json-simulate-label">
+                        <input type="checkbox" id="yt-music-plus-importJsonSimulateCheckbox" />
+                        Modo simulación (indicar los cambios a realizar sin aplicarlos)
+                    </label>
+                    <div class="yt-music-plus-import-json-actions">
+                        <button id="yt-music-plus-importJsonApplyBtn" class="yt-music-plus-btn yt-music-plus-btn-primary" type="button" disabled>Importar cambios</button>
+                    </div>
+                    <progress id="yt-music-plus-importJsonProgress" class="yt-music-plus-import-json-progress yt-music-plus-hidden" max="100" value="0"></progress>
+                    <div id="yt-music-plus-importJsonSummary" class="yt-music-plus-import-json-summary yt-music-plus-hidden">
+                        <p id="yt-music-plus-importJsonSummaryText" class="yt-music-plus-import-json-summary-text"></p>
+                        <ul id="yt-music-plus-importJsonFailuresList" class="yt-music-plus-import-json-failures yt-music-plus-hidden"></ul>
+                    </div>
+                </div>
+            </div>
+
             <div id="yt-music-plus-selectionFooter">
             <div class="yt-music-plus-footer-left">
                 <div class="yt-music-plus-footer-links">
@@ -140,6 +169,7 @@
                 <button id="yt-music-plus-cancelSearchBtn" class="yt-music-plus-btn yt-music-plus-btn-primary yt-music-plus-hidden" type="button">Cancel</button>
             </div>
             <div id="yt-music-plus-playlistSelectionActions" class="yt-music-plus-footer-middle yt-music-plus-hidden">
+                <button id="yt-music-plus-openImportJsonBtn" class="yt-music-plus-btn yt-music-plus-btn-primary yt-music-plus-btn-small" type="button" title="Importar cambios (borrados y añadidos) desde un archivo JSON">Importar JSON Cambios</button>
                 <button id="yt-music-plus-refreshPlaylistsBtn" class="yt-music-plus-btn yt-music-plus-btn-primary yt-music-plus-btn-small" type="button" title="Load only your editable playlists">Load Editable Playlists</button>
                 <button id="yt-music-plus-loadAllPlaylistsBtn" class="yt-music-plus-btn yt-music-plus-btn-primary yt-music-plus-btn-small" type="button" title="Load all playlists from your library, including those you cannot edit">Load All Playlists</button>
             </div>
@@ -260,5 +290,9 @@
 
     <template id="yt-music-plus-ignore-group-btn-template">
         <button class="yt-music-plus-btn yt-music-plus-btn-primary yt-music-plus-ignore-group-btn yt-music-plus-btn-icon" type="button" title="Ignore this duplicate group (removes from list, doesn't delete tracks)">✕</button>
+    </template>
+
+    <template id="yt-music-plus-import-json-failure-template">
+        <li class="yt-music-plus-import-json-failure-item"></li>
     </template>
 </div>

@@ -247,6 +247,7 @@ export class PopupManager {
 
     const selectionScreen = popupElement.querySelector(`#${CONSTANTS.UI.ELEMENT_IDS.PLAYLIST_SELECTION_SCREEN}`);
     const detailsScreen = popupElement.querySelector(`#${CONSTANTS.UI.ELEMENT_IDS.PLAYLIST_DETAILS_SCREEN}`);
+    const importScreen = popupElement.querySelector(`#${CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_SCREEN}`);
     const footer = popupElement.querySelector(`#${CONSTANTS.UI.ELEMENT_IDS.SELECTION_FOOTER}`);
     
     // Clear the items grid when switching back to selection
@@ -255,6 +256,10 @@ export class PopupManager {
       gridContainer.replaceChildren();
     }
     
+    if (importScreen) {
+      importScreen.classList.add(CONSTANTS.UI.CLASSES.HIDDEN);
+    }
+
     if (selectionScreen && detailsScreen) {
       selectionScreen.classList.remove(CONSTANTS.UI.CLASSES.HIDDEN);
       detailsScreen.classList.add(CONSTANTS.UI.CLASSES.HIDDEN);
@@ -284,8 +289,13 @@ export class PopupManager {
 
     const selectionScreen = popupElement.querySelector(`#${CONSTANTS.UI.ELEMENT_IDS.PLAYLIST_SELECTION_SCREEN}`);
     const detailsScreen = popupElement.querySelector(`#${CONSTANTS.UI.ELEMENT_IDS.PLAYLIST_DETAILS_SCREEN}`);
+    const importScreen = popupElement.querySelector(`#${CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_SCREEN}`);
     const footer = popupElement.querySelector(`#${CONSTANTS.UI.ELEMENT_IDS.SELECTION_FOOTER}`);
     
+    if (importScreen) {
+      importScreen.classList.add(CONSTANTS.UI.CLASSES.HIDDEN);
+    }
+
     if (selectionScreen && detailsScreen) {
       selectionScreen.classList.add(CONSTANTS.UI.CLASSES.HIDDEN);
       detailsScreen.classList.remove(CONSTANTS.UI.CLASSES.HIDDEN);

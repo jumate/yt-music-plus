@@ -198,66 +198,46 @@ describe('ContentScriptController', () => {
     });
   });
 
-  describe('import changes handling', () => {
-    it('should handle IMPORT_CHANGES_JSON action and return results', async () => {
+  describe('import log persistence', () => {
+    it('saves the sanitized last import log in chrome.storage', async () => {
       const dummy = Object.create(ContentScriptController.prototype);
-      dummy.importChangesJson = vi.fn().mockResolvedValue({ results: [{ success: true }] });
-      const sendResponse = vi.fn();
+      dummy.storageManager = { set: vi.fn().mockResolvedValue() };
 
-      await dummy.handleMessage(
-        { action: CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON, jsonString: '{}' },
-        sendResponse
-      );
+      await dummy.recordImportLog([
+        { success: true, action: { type: 'add', playlistId: 'PL1', videoId: 'v1' }, response: true },
+        { success: true, skipped: true, action: { type: 'remove', playlistId: 'PL1', videoId: 'v2' }, response: { removed: 0, skipped: ['v2'] } },
+        { success: false, action: { type: 'add', playlistId: 'PL1', videoId: 'v3' }, error: 'boom' }
+      ]);
 
-      expect(dummy.importChangesJson).toHaveBeenCalledWith('{}');
-      expect(sendResponse).toHaveBeenCalledWith({ results: [{ success: true }] });
+      const payload = dummy.storageManager.set.mock.calls[0][0];
+      const log = payload[CONSTANTS.STORAGE_KEYS.LAST_IMPORT_LOG];
+      expect(log).toMatchObject({ total: 3, succeeded: 1, skipped: 1, failed: 1 });
+      expect(log.results).toHaveLength(3);
+      expect(log.results[2]).toEqual({
+        success: false,
+        skipped: false,
+        action: { type: 'add', playlistId: 'PL1', videoId: 'v3', title: '', artist: '' },
+        error: 'boom'
+      });
     });
 
-    it('should return failure when the bridge reports an error', async () => {
-      const dummy = Object.create(ContentScriptController.prototype);
-      dummy.importChangesJson = vi.fn().mockResolvedValue({ error: 'bridge down' });
-      const sendResponse = vi.fn();
-
-      await dummy.handleMessage(
-        { action: CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON, jsonString: '{}' },
-        sendResponse
-      );
-
-      expect(sendResponse).toHaveBeenCalledWith({ success: false, message: 'bridge down' });
-    });
-
-    it('should send IMPORT_CHANGES_JSON to the bridge and resolve with its result', async () => {
-      const dummy = Object.create(ContentScriptController.prototype);
-      dummy.pendingImports = new Map();
-      const postSpy = vi.spyOn(window, 'postMessage').mockImplementation((message) => {
-        if (message?.type === CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON) {
-          dummy.resolveImportResult({ requestId: message.requestId, results: [{ success: true }] });
-        }
+    it('persists the log when the bridge posts IMPORT_LOG on the window', () => {
+      let windowMessageCallback;
+      const addEventListenerSpy = vi.spyOn(window, 'addEventListener').mockImplementation((event, cb) => {
+        if (event === 'message') windowMessageCallback = cb;
       });
 
-      const result = await dummy.importChangesJson('{}');
-
-      expect(result).toEqual({ requestId: expect.any(String), results: [{ success: true }] });
-      expect(postSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ type: CONSTANTS.MESSAGE_TYPES.IMPORT_CHANGES_JSON, jsonString: '{}' }),
-        '*'
-      );
-      postSpy.mockRestore();
-    });
-
-    it('should forward import progress to extension pages', () => {
       const dummy = Object.create(ContentScriptController.prototype);
-      const sendSpy = vi.spyOn(chrome.runtime, 'sendMessage').mockImplementation((message, callback) => callback?.());
+      dummy.recordImportLog = vi.fn();
 
-      dummy.forwardImportProgress(1, 3);
+      dummy.setupListeners();
+      windowMessageCallback({ source: window, data: { type: CONSTANTS.MESSAGE_TYPES.IMPORT_LOG, results: [{ success: true }] } });
 
-      expect(sendSpy).toHaveBeenCalledWith(
-        { action: CONSTANTS.MESSAGE_TYPES.IMPORT_PROGRESS, done: 1, total: 3 },
-        expect.any(Function)
-      );
-      sendSpy.mockRestore();
+      expect(dummy.recordImportLog).toHaveBeenCalledWith([{ success: true }]);
+      addEventListenerSpy.mockRestore();
     });
   });
+
   describe('setupListeners', () => {
     it('should set up window and chrome runtime message listeners', () => {
       const addEventListenerSpy = vi.spyOn(window, 'addEventListener');

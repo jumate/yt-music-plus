@@ -461,44 +461,69 @@ async removeItemsFromPlaylist(playlistId, items) {
   }
 
   /**
-   * Alias for adding tracks to a playlist.
+   * Adds tracks to a playlist, skipping video ids that already exist in it.
+   * Dedupe is done client-side because YouTube Music does not reliably honor
+   * DEDUPE_OPTION_SKIP, so re-running an import never creates duplicates.
    * @async
    * @param {string} playlistId - The ID of the playlist
    * @param {Array<string>} videoIds - Array of video IDs to add
-   * @returns {Promise<boolean>}
+   * @param {{ dryRun?: boolean }} [options] - dryRun: compute what would be added without applying
+   * @returns {Promise<{added: number, skipped: Array<string>}>}
    */
-  async addTracks(playlistId, videoIds) {
-    return this.addItemsToPlaylist(playlistId, videoIds);
+  async addTracks(playlistId, videoIds, { dryRun = false } = {}) {
+    if (!videoIds || videoIds.length === 0) return { added: 0, skipped: [] };
+
+    const items = await this.getPlaylistItems(playlistId);
+    const existing = new Set(items.map((item) => item?.videoId).filter(Boolean));
+    const uniqueIds = [...new Set(videoIds)];
+    const skipped = uniqueIds.filter((videoId) => existing.has(videoId));
+    const toAdd = uniqueIds.filter((videoId) => !existing.has(videoId));
+
+    if (toAdd.length > 0 && !dryRun) {
+      const success = await this.addItemsToPlaylist(playlistId, toAdd);
+      if (!success) {
+        throw new Error(`Failed to add tracks to playlist ${playlistId}`);
+      }
+    }
+
+    return { added: toAdd.length, skipped };
   }
 
   /**
    * Removes tracks from a playlist by video ID.
    * Resolves each setVideoId from the current playlist state.
+   * Video ids that are not present are returned in `skipped` instead of failing.
    * @async
    * @param {string} playlistId - The ID of the playlist
    * @param {Array<string>} videoIds - Array of video IDs to remove
-   * @returns {Promise<boolean>}
+   * @param {{ dryRun?: boolean }} [options] - dryRun: compute what would be removed without applying
+   * @returns {Promise<{removed: number, skipped: Array<string>}>}
    */
-  async removeTracksByVideoIds(playlistId, videoIds) {
-    if (!videoIds || videoIds.length === 0) return true;
+  async removeTracksByVideoIds(playlistId, videoIds, { dryRun = false } = {}) {
+    if (!videoIds || videoIds.length === 0) return { removed: 0, skipped: [] };
 
     const items = await this.getPlaylistItems(playlistId);
     const wanted = new Set(videoIds);
     const matches = [];
-    const seen = new Set();
+    const matchedIds = new Set();
 
     for (const item of items) {
       if (!item?.videoId || !item?.playlistSetVideoId) continue;
-      if (!wanted.has(item.videoId) || seen.has(item.videoId)) continue;
-      seen.add(item.videoId);
+      if (!wanted.has(item.videoId) || matchedIds.has(item.videoId)) continue;
+      matchedIds.add(item.videoId);
       matches.push({ videoId: item.videoId, setVideoId: item.playlistSetVideoId });
     }
 
-    if (matches.length === 0) {
-      throw new Error(`No matching tracks found in playlist ${playlistId} for removal`);
+    const skipped = videoIds.filter((videoId) => !matchedIds.has(videoId));
+
+    if (matches.length > 0 && !dryRun) {
+      const success = await this.removeItemsFromPlaylist(playlistId, matches);
+      if (!success) {
+        throw new Error(`Failed to remove tracks from playlist ${playlistId}`);
+      }
     }
 
-    return this.removeItemsFromPlaylist(playlistId, matches);
+    return { removed: matches.length, skipped };
   }
 
   /**

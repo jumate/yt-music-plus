@@ -1,6 +1,7 @@
 import { UIHelper, MediaGridRow, PlaylistCard } from '../utils/ui-helper.js';
 import { BrowserUtils } from '../utils/utils.js';
 import { CONSTANTS } from '../utils/constants.js';
+import { summarizeResults } from './change-importer.js';
 
 /**
  * BridgeUI - Handles all DOM interactions for the Bridge script within the page context
@@ -426,6 +427,9 @@ export class BridgeUI {
       this.clearPlaylistItemsContainer();
     }
 
+    const importScreen = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_SCREEN);
+    if (importScreen) importScreen.classList.add(CONSTANTS.UI.CLASSES.HIDDEN);
+
     const detailsScreen = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.PLAYLIST_DETAILS_SCREEN);
     if (detailsScreen) detailsScreen.classList.toggle(CONSTANTS.UI.CLASSES.HIDDEN, isInitialSelection);
 
@@ -433,6 +437,226 @@ export class BridgeUI {
     if (selectionScreen) selectionScreen.classList.toggle(CONSTANTS.UI.CLASSES.HIDDEN, !isInitialSelection);
 
     this.updateFooterVisibility(isInitialSelection);
+  }
+
+  /**
+   * Toggles the visibility of the Import JSON Changes screen
+   * @param {boolean} isVisible - Whether the import screen should be visible
+   */
+  setImportJsonScreenVisibility(isVisible) {
+    const { ELEMENT_IDS, BUTTON_IDS, CLASSES } = CONSTANTS.UI;
+    const importScreen = document.getElementById(ELEMENT_IDS.IMPORT_JSON_SCREEN);
+    const selectionScreen = document.getElementById(ELEMENT_IDS.PLAYLIST_SELECTION_SCREEN);
+    const detailsScreen = document.getElementById(ELEMENT_IDS.PLAYLIST_DETAILS_SCREEN);
+
+    if (importScreen) importScreen.classList.toggle(CLASSES.HIDDEN, !isVisible);
+
+    if (isVisible) {
+      if (selectionScreen) selectionScreen.classList.add(CLASSES.HIDDEN);
+      if (detailsScreen) detailsScreen.classList.add(CLASSES.HIDDEN);
+      document.getElementById(ELEMENT_IDS.PLAYLIST_SELECTION_ACTIONS)?.classList.add(CLASSES.HIDDEN);
+      document.getElementById(ELEMENT_IDS.PLAYLIST_COUNTS)?.classList.add(CLASSES.HIDDEN);
+      document.getElementById(ELEMENT_IDS.SELECTION_COUNT)?.classList.add(CLASSES.HIDDEN);
+      document.getElementById(ELEMENT_IDS.PROGRESS_TEXT)?.classList.add(CLASSES.HIDDEN);
+      document.getElementById(ELEMENT_IDS.SEARCH_PROGRESS)?.classList.add(CLASSES.HIDDEN);
+      document.getElementById(BUTTON_IDS.CANCEL_SEARCH)?.classList.add(CLASSES.HIDDEN);
+    }
+  }
+
+  /**
+   * Resets the Import JSON screen to its initial state
+   */
+  resetImportJsonScreen() {
+    const { ELEMENT_IDS, BUTTON_IDS } = CONSTANTS.UI;
+    this.setImportJsonFileName('Ningún archivo seleccionado');
+    const fileInput = document.getElementById(BUTTON_IDS.IMPORT_JSON_FILE_INPUT);
+    if (fileInput) fileInput.value = '';
+    const simulate = document.getElementById(ELEMENT_IDS.IMPORT_JSON_SIMULATE);
+    if (simulate) simulate.checked = false;
+    this.setImportJsonFileStatus('', 'hidden');
+    this.setImportJsonApplyEnabled(false);
+    this.resetImportJsonProgress();
+    this.resetImportJsonSummary();
+  }
+
+  /**
+   * Sets the selected file name text
+   * @param {string} name - File name
+   */
+  setImportJsonFileName(name) {
+    const el = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_FILE_NAME);
+    if (el) el.textContent = name || 'Ningún archivo seleccionado';
+  }
+
+  /**
+   * Shows or hides the JSON file load status message
+   * @param {string} message - Status message
+   * @param {string} [type] - 'success', 'error' or 'hidden'
+   */
+  setImportJsonFileStatus(message, type = 'success') {
+    const el = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_FILE_STATUS);
+    if (!el) return;
+    if (!message || type === 'hidden') {
+      el.textContent = '';
+      el.className = `yt-music-plus-import-json-status ${CONSTANTS.UI.CLASSES.HIDDEN}`;
+      return;
+    }
+    el.textContent = message;
+    el.className = `yt-music-plus-import-json-status ${type}`;
+  }
+
+  /**
+   * Enables or disables the "Importar cambios" button
+   * @param {boolean} enabled - Whether the button is enabled
+   */
+  setImportJsonApplyEnabled(enabled) {
+    const btn = document.getElementById(CONSTANTS.UI.BUTTON_IDS.IMPORT_JSON_APPLY);
+    if (btn) btn.disabled = !enabled;
+  }
+
+  /**
+   * Returns whether simulation mode is checked
+   * @returns {boolean}
+   */
+  isImportJsonSimulateChecked() {
+    return !!document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_SIMULATE)?.checked;
+  }
+
+  /**
+   * Updates the import progress bar
+   * @param {number} done - Completed actions
+   * @param {number} total - Total actions
+   */
+  updateImportJsonProgress(done, total) {
+    const el = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_PROGRESS);
+    if (!el) return;
+    el.classList.remove(CONSTANTS.UI.CLASSES.HIDDEN);
+    el.max = total || 1;
+    el.value = done;
+  }
+
+  /**
+   * Resets and hides the import progress bar
+   */
+  resetImportJsonProgress() {
+    const el = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_PROGRESS);
+    if (!el) return;
+    el.max = 100;
+    el.value = 0;
+    el.classList.add(CONSTANTS.UI.CLASSES.HIDDEN);
+  }
+
+  /**
+   * Resets and hides the import summary panel
+   */
+  resetImportJsonSummary() {
+    const summary = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_SUMMARY);
+    if (summary) {
+      summary.className = `yt-music-plus-import-json-summary ${CONSTANTS.UI.CLASSES.HIDDEN}`;
+    }
+    const text = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_SUMMARY_TEXT);
+    if (text) text.textContent = '';
+    this.displayImportJsonFailures([]);
+  }
+
+  /**
+   * Displays the import results summary and failure list
+   * @param {Array<Object>} results - Per-action results
+   * @param {boolean} [simulate] - Whether the results come from a simulation
+   */
+  displayImportJsonResults(results, simulate = false) {
+    const summary = summarizeResults(results);
+    const type = summary.failed === 0
+      ? 'success'
+      : (summary.succeeded + summary.skipped === 0 ? 'error' : 'info');
+    const parts = [`${summary.succeeded} ok`, `${summary.skipped} omitidas`, `${summary.failed} fallidas`];
+    const prefix = simulate ? 'Simulación (sin aplicar cambios)' : 'Importación completada';
+    this.showImportJsonSummary(`${prefix}: ${parts.join(', ')} de ${summary.total}.`, type);
+
+    if (simulate) {
+      this.displayImportJsonSimulationActions(results);
+    } else {
+      this.displayImportJsonFailures(summary.failures);
+    }
+  }
+
+  /**
+   * Lists every action that would be performed in simulation mode
+   * @param {Array<Object>} results - Per-action simulated results
+   */
+  displayImportJsonSimulationActions(results) {
+    const list = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_FAILURES_LIST);
+    if (!list) return;
+    list.textContent = '';
+
+    const items = Array.isArray(results) ? results : [];
+    if (items.length === 0) {
+      list.classList.add(CONSTANTS.UI.CLASSES.HIDDEN);
+      return;
+    }
+
+    const template = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_FAILURE_TEMPLATE);
+    for (const result of items) {
+      const action = result.action || {};
+      const isRemove = action.type === CONSTANTS.IMPORT.ACTIONS.REMOVE;
+      const name = action.title ? `${action.title} (${action.videoId || '?'})` : (action.videoId || '?');
+      let line;
+
+      if (!result.success) {
+        line = `FALLÓ ${isRemove ? 'BORRAR' : 'AÑADIR'} ${name} en ${action.playlistId || '?'}: ${result.error || 'unknown error'}`;
+      } else if (result.skipped) {
+        const reason = isRemove ? 'no está en la playlist' : 'ya existe en la playlist';
+        line = `OMITIR ${isRemove ? 'BORRAR' : 'AÑADIR'} ${name} en ${action.playlistId || '?'} (${reason})`;
+      } else {
+        line = `${isRemove ? 'BORRAR' : 'AÑADIR'} ${name} en ${action.playlistId || '?'}`;
+      }
+
+      const item = template?.content?.firstElementChild?.cloneNode(true) || document.createElement('li');
+      item.textContent = line;
+      list.appendChild(item);
+    }
+
+    list.classList.remove(CONSTANTS.UI.CLASSES.HIDDEN);
+  }
+
+  /**
+   * Shows the import summary with a status style
+   * @param {string} message - Summary text
+   * @param {string} [type] - Message type (success, error, info)
+   */
+  showImportJsonSummary(message, type = 'info') {
+    const summary = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_SUMMARY);
+    if (!summary) return;
+    summary.className = `yt-music-plus-import-json-summary ${type}`;
+    const text = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_SUMMARY_TEXT);
+    if (text) text.textContent = message;
+    this.displayImportJsonFailures([]);
+  }
+
+  /**
+   * Renders the list of failed actions with their error messages
+   * @param {Array<Object>} failures - Failed results
+   */
+  displayImportJsonFailures(failures) {
+    const list = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_FAILURES_LIST);
+    if (!list) return;
+    list.textContent = '';
+
+    if (!failures || failures.length === 0) {
+      list.classList.add(CONSTANTS.UI.CLASSES.HIDDEN);
+      return;
+    }
+
+    const template = document.getElementById(CONSTANTS.UI.ELEMENT_IDS.IMPORT_JSON_FAILURE_TEMPLATE);
+    for (const failure of failures) {
+      const action = failure.action || {};
+      const item = template?.content?.firstElementChild?.cloneNode(true) || document.createElement('li');
+      const label = [action.type, action.title].filter(Boolean).join(' ');
+      item.textContent = `${label || 'action'} (${action.videoId || '?'}) in ${action.playlistId || '?'}: ${failure.error || 'unknown error'}`;
+      list.appendChild(item);
+    }
+
+    list.classList.remove(CONSTANTS.UI.CLASSES.HIDDEN);
   }
 
   /**

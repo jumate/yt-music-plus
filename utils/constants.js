@@ -69,10 +69,11 @@ export const CONSTANTS = {
       FETCH_TOKEN: 'yt-music-plus-fetchTokenBtn',
       CANCEL_TOKEN_MODAL: 'yt-music-plus-cancelTokenModalBtn',
       CLOSE_TOKEN_MODAL: 'yt-music-plus-closeTokenModalBtn',
-      JSON_FILE_INPUT: 'yt-music-plus-jsonFileInput',
-      IMPORT_CHANGES_BTN: 'yt-music-plus-importChangesBtn',
-      IMPORT_PROGRESS: 'yt-music-plus-importProgress',
-      IMPORT_SUMMARY: 'yt-music-plus-importSummary',
+      OPEN_IMPORT_JSON: 'yt-music-plus-openImportJsonBtn',
+      IMPORT_JSON_BACK: 'yt-music-plus-importJsonBackBtn',
+      IMPORT_JSON_SELECT_FILE: 'yt-music-plus-importJsonSelectFileBtn',
+      IMPORT_JSON_APPLY: 'yt-music-plus-importJsonApplyBtn',
+      IMPORT_JSON_FILE_INPUT: 'yt-music-plus-importJsonFileInput',
     },
     ELEMENT_IDS: {
       PROGRESS_TEXT: 'yt-music-plus-progressText',
@@ -120,6 +121,15 @@ export const CONSTANTS = {
       CLOSE_WARNING_BTN: 'yt-music-plus-closeWarningBtn',
       TOGGLE_GRID_BTN: 'yt-music-plus-toggleGridBtn',
       VERSION: 'yt-music-plus-version',
+      IMPORT_JSON_SCREEN: 'yt-music-plus-importJsonScreen',
+      IMPORT_JSON_FILE_NAME: 'yt-music-plus-importJsonFileName',
+      IMPORT_JSON_FILE_STATUS: 'yt-music-plus-importJsonFileStatus',
+      IMPORT_JSON_SIMULATE: 'yt-music-plus-importJsonSimulateCheckbox',
+      IMPORT_JSON_PROGRESS: 'yt-music-plus-importJsonProgress',
+      IMPORT_JSON_SUMMARY: 'yt-music-plus-importJsonSummary',
+      IMPORT_JSON_SUMMARY_TEXT: 'yt-music-plus-importJsonSummaryText',
+      IMPORT_JSON_FAILURES_LIST: 'yt-music-plus-importJsonFailuresList',
+      IMPORT_JSON_FAILURE_TEMPLATE: 'yt-music-plus-import-json-failure-template',
     },
     CLASSES: {
       ACTIVE: 'yt-music-plus-active',
@@ -224,21 +234,18 @@ export const CONSTANTS = {
     EXTENSIONS: ['.mp3', '.flac', '.m4a', '.ogg', '.wav', '.aac', '.wma', '.opus'],
   },
   STORAGE_KEYS: {
-    // Add storage keys here if needed
+    LAST_IMPORT_LOG: 'yt-music-plus-lastImportLog'
   },
   VERSION: '1.11.0',
   MESSAGE_TYPES: {
     EXT_SETTINGS: 'EXT_SETTINGS',
-    IMPORT_CHANGES_JSON: 'IMPORT_CHANGES_JSON',
-    IMPORT_PROGRESS: 'IMPORT_PROGRESS',
-    IMPORT_RESULT: 'IMPORT_RESULT',
+    IMPORT_LOG: 'IMPORT_LOG'
   },
   IMPORT: {
     SUPPORTED_VERSION: 1,
     ACTIONS: {
       ADD: 'add',
       REMOVE: 'remove'
-    },
-    BRIDGE_RESPONSE_TIMEOUT_MS: 120000
+    }
   }
 };

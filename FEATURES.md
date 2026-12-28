@@ -55,7 +55,8 @@ This document provides a comprehensive list of features for the YouTube Music + 
 ### 2.2 Find Unavailable Tracks
 - **Feature**: Scans the selected playlist for "greyed-out" (unavailable) tracks.
 - **Search**: Automatically searches YouTube Music for replacements for identified tracks.
-- **Testable Case**: Select a playlist with unavailable tracks; click "Find Unavailable Tracks"; verify identified tracks appear in the grid with replacements.
+- **Removal without replacement**: Tracks for which no replacement is found remain selectable (checkbox is not disabled), so they can still be selected and removed with "Remove Selected".
+- **Testable Case**: Select a playlist with unavailable tracks; click "Find Unavailable Tracks"; verify identified tracks appear in the grid with replacements. For tracks without a replacement, check their checkbox and click "Remove Selected" to confirm they can still be deleted.
 
 ### 2.3 Find Video Tracks
 - **Feature**: Scans the selected playlist for music video tracks.
@@ -104,15 +105,22 @@ This document provides a comprehensive list of features for the YouTube Music + 
 - **Testable Case**: Import tracks from a file; click "Change" next to the target playlist name; select a different playlist; verify that "Add Selected" adds the tracks to that playlist.
 
 ### 2.9 Import Changes from JSON
-- **Feature**: The settings/options page can import a `cambios_youtube.json` file to apply add/remove actions across playlists.
+- **Feature**: A dedicated **Importar JSON Cambios** screen inside the in-page popup applies a `cambios_youtube.json` file (version 1) to playlists (adds/removes).
+- **Access**: Button **Importar JSON Cambios** in the footer of the playlist selection screen (next to "Load Editable Playlists" / "Load All Playlists").
 - **Schema**: Version 1 JSON with a `playlists` array; each playlist has `playlist_id`, `add`, `remove` and `warnings`.
 - **Behavior**:
-    - Entries with `approved: false` are skipped; `warnings` are logged only.
+    - "Seleccionar archivo" loads the JSON and shows a visible message: `JSON cargado correctamente: N playlist(s), X acciones (Y borrar, Z añadir)`, or `JSON no válido: <reason>` if it cannot be parsed / version differs. The import button stays disabled until a valid JSON with approved actions is loaded.
+    - Entries with `approved: false` are skipped; `warnings` are ignored (no console output).
+    - **Modo simulación** checkbox: computes and lists the changes that would be made (`BORRAR` / `AÑADIR` / `OMITIR` lines plus a summary) without applying them (read-only, no API writes, reload protection not engaged).
     - Within each playlist, remove actions are executed before add actions.
     - Removals resolve each track's `setVideoId` from the current playlist state.
-    - Actions run sequentially; an individual failure does not abort the remaining actions.
-    - Progress is shown via a progress bar and a final summary reports successes and failures.
-- **Testable Case**: In Settings, pick a JSON file and click "Importar cambios" with a YouTube Music tab open; verify the progress bar updates and the summary reports the results.
+    - A `remove` whose track is no longer in the playlist is reported as **skipped** (`success: true, skipped: true`) instead of a failure, so re-importing the same file is idempotent.
+    - Adds check the current playlist state and skip video ids already present (client-side dedupe, because `DEDUPE_OPTION_SKIP` is not reliably honored), so re-importing never duplicates tracks.
+    - Actions are processed per playlist with one remove batch and one add batch (playlist state is fetched once per playlist), so large files import quickly.
+    - A failure in one batch is recorded per action and does not abort the remaining playlists/batches.
+    - Progress is shown via a progress bar and footer text; the final summary reports `ok / omitidas / fallidas` counts and lists failed actions with their reasons.
+    - Per-action results are logged to the YouTube Music page console (`[Import] ...`); the last applied import log is stored in `chrome.storage.local` (`yt-music-plus-lastImportLog`).
+- **Testable Case**: Open the popup, click "Importar JSON Cambios", load a valid JSON (success message appears), tick "Modo simulación" and run to see the list of would-be changes without playlist modifications; untick it and run for real; verify progress, summary and that re-importing the same file reports all actions as skipped (no duplicates, no errors).
 
 ---
 
