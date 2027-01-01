@@ -102,6 +102,18 @@ describe('YTMusicAPI', () => {
     });
   });
 
+  describe('HTTP error details', () => {
+    it('includes the server error message in the thrown error', async () => {
+      global.fetch.mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async () => JSON.stringify({ error: { code: 400, message: 'Video unavailable' } })
+      });
+
+      await expect(api.makePostRequest('/edit_playlist')).rejects.toThrow('HTTP error! status: 400 - Video unavailable');
+    });
+  });
+
   describe('getInnertubeContext', () => {
     it('should return context from window.ytcfg.data_.INNERTUBE_CONTEXT', () => {
       global.window.ytcfg = {

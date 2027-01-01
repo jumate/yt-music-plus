@@ -225,6 +225,57 @@ describe('change-importer', () => {
       expect(results[1]).toMatchObject({ success: true, simulated: true });
     });
 
+    it('retries adds individually when the batch fails, so valid videos are still added', async () => {
+      const apiClient = makeClient();
+      apiClient.addTracks.mockImplementation(async (playlistId, videoIds) => {
+        if (videoIds.length > 1) throw new Error('HTTP error! status: 400');
+        if (videoIds[0] === 'bad') throw new Error('HTTP error! status: 400');
+        return { added: 1, skipped: [] };
+      });
+      const actions = [
+        { type: 'add', playlistId: 'PLA', videoId: 'ok1' },
+        { type: 'add', playlistId: 'PLA', videoId: 'bad' },
+        { type: 'add', playlistId: 'PLA', videoId: 'ok2' }
+      ];
+
+      const results = await executeActions(actions, apiClient, null, { log: vi.fn() });
+
+      expect(results[0].success).toBe(true);
+      expect(results[1]).toMatchObject({ success: false, error: 'HTTP error! status: 400' });
+      expect(results[2].success).toBe(true);
+      expect(apiClient.addTracks).toHaveBeenCalledWith('PLA', ['ok1'], { dryRun: false });
+      expect(apiClient.addTracks).toHaveBeenCalledWith('PLA', ['bad'], { dryRun: false });
+    });
+
+    it('retries removes individually when the batch fails', async () => {
+      const apiClient = makeClient();
+      apiClient.removeTracksByVideoIds.mockImplementation(async (playlistId, videoIds) => {
+        if (videoIds.length > 1) throw new Error('HTTP error! status: 400');
+        if (videoIds[0] === 'rbad') throw new Error('HTTP error! status: 400');
+        return { removed: 1, skipped: [] };
+      });
+      const actions = [
+        { type: 'remove', playlistId: 'PLA', videoId: 'r1' },
+        { type: 'remove', playlistId: 'PLA', videoId: 'rbad' }
+      ];
+
+      const results = await executeActions(actions, apiClient, null, { log: vi.fn() });
+
+      expect(results[0].success).toBe(true);
+      expect(results[1]).toMatchObject({ success: false, error: 'HTTP error! status: 400' });
+    });
+
+    it('does not retry individually when the batch only contains one video id', async () => {
+      const apiClient = makeClient();
+      apiClient.addTracks.mockRejectedValue(new Error('HTTP error! status: 400'));
+      const actions = [{ type: 'add', playlistId: 'PLA', videoId: 'bad' }];
+
+      const results = await executeActions(actions, apiClient, null, { log: vi.fn() });
+
+      expect(results[0]).toMatchObject({ success: false, error: 'HTTP error! status: 400' });
+      expect(apiClient.addTracks).toHaveBeenCalledTimes(1);
+    });
+
     it('handles empty action lists', async () => {
       const onProgress = vi.fn();
       const results = await executeActions([], makeClient(), onProgress, { log: vi.fn() });

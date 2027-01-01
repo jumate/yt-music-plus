@@ -119,6 +119,46 @@ export async function executeActions(actions, apiClient, onProgress, logger = co
     if (typeof onProgress === 'function') onProgress(done, total);
   };
 
+  /**
+   * Runs a batch call; if it fails, retries each video id individually so a
+   * single bad video does not fail the whole playlist batch.
+   * @returns {Promise<Map<string, {success: boolean, skipped?: boolean, response?: any, error?: string}>>}
+   */
+  const runBatchWithFallback = async (playlistId, videoIds, batchCall, singleCall, failureMessage) => {
+    const outcome = new Map();
+
+    const ensureOk = (response) => {
+      if (response === false) throw new Error(failureMessage);
+      return response;
+    };
+
+    try {
+      const response = ensureOk(await batchCall(videoIds));
+      const skippedIds = new Set(Array.isArray(response?.skipped) ? response.skipped : []);
+      videoIds.forEach((videoId) => {
+        outcome.set(videoId, { success: true, skipped: skippedIds.has(videoId), response });
+      });
+      return outcome;
+    } catch (error) {
+      if (videoIds.length <= 1) {
+        videoIds.forEach((videoId) => outcome.set(videoId, { success: false, error: error.message }));
+        return outcome;
+      }
+
+      log(`Batch for playlist ${playlistId} failed (${error.message}); retrying ${videoIds.length} action(s) individually`);
+      for (const videoId of videoIds) {
+        try {
+          const response = ensureOk(await singleCall(videoId));
+          const skipped = Array.isArray(response?.skipped) && response.skipped.includes(videoId);
+          outcome.set(videoId, { success: true, skipped, response });
+        } catch (singleError) {
+          outcome.set(videoId, { success: false, error: singleError.message });
+        }
+      }
+      return outcome;
+    }
+  };
+
   const groups = new Map();
   list.forEach((action, index) => {
     if (!groups.has(action.playlistId)) groups.set(action.playlistId, []);
@@ -140,55 +180,58 @@ export async function executeActions(actions, apiClient, onProgress, logger = co
 
     if (removeEntries.length > 0) {
       const videoIds = [...new Set(removeEntries.map(({ action }) => action.videoId))];
-      try {
-        const response = await apiClient.removeTracksByVideoIds(playlistId, videoIds, { dryRun: simulate });
-        const skippedIds = new Set(Array.isArray(response?.skipped) ? response.skipped : []);
+      const outcome = await runBatchWithFallback(
+        playlistId,
+        videoIds,
+        (ids) => apiClient.removeTracksByVideoIds(playlistId, ids, { dryRun: simulate }),
+        (id) => apiClient.removeTracksByVideoIds(playlistId, [id], { dryRun: simulate }),
+        `Failed to remove tracks from playlist ${playlistId}`
+      );
 
-        removeEntries.forEach(({ action, index }) => {
-          if (skippedIds.has(action.videoId)) {
-            results[index] = { success: true, skipped: true, ...simulatedFlag, action, response };
+      removeEntries.forEach(({ action, index }) => {
+        const result = outcome.get(action.videoId);
+        if (result.success) {
+          if (result.skipped) {
+            results[index] = { success: true, skipped: true, ...simulatedFlag, action, response: result.response };
             log(`SKIP remove ${playlistId} ${action.videoId} (not in playlist)`);
           } else {
-            results[index] = { success: true, ...simulatedFlag, action, response };
+            results[index] = { success: true, ...simulatedFlag, action, response: result.response };
             log(`OK remove ${playlistId} ${action.videoId}`);
           }
-          reportProgress();
-        });
-      } catch (error) {
-        removeEntries.forEach(({ action, index }) => {
-          results[index] = { success: false, ...simulatedFlag, action, error: error.message };
-          log(`FAIL remove ${playlistId} ${action.videoId}: ${error.message}`);
-          reportProgress();
-        });
-      }
+        } else {
+          results[index] = { success: false, ...simulatedFlag, action, error: result.error };
+          log(`FAIL remove ${playlistId} ${action.videoId}: ${result.error}`);
+        }
+        reportProgress();
+      });
     }
 
     if (addEntries.length > 0) {
       const videoIds = [...new Set(addEntries.map(({ action }) => action.videoId))];
-      try {
-        const response = await apiClient.addTracks(playlistId, videoIds, { dryRun: simulate });
-        if (response === false) {
-          throw new Error(`Failed to add tracks to playlist ${playlistId}`);
-        }
-        const skippedIds = new Set(Array.isArray(response?.skipped) ? response.skipped : []);
+      const outcome = await runBatchWithFallback(
+        playlistId,
+        videoIds,
+        (ids) => apiClient.addTracks(playlistId, ids, { dryRun: simulate }),
+        (id) => apiClient.addTracks(playlistId, [id], { dryRun: simulate }),
+        `Failed to add tracks to playlist ${playlistId}`
+      );
 
-        addEntries.forEach(({ action, index }) => {
-          if (skippedIds.has(action.videoId)) {
-            results[index] = { success: true, skipped: true, ...simulatedFlag, action, response };
+      addEntries.forEach(({ action, index }) => {
+        const result = outcome.get(action.videoId);
+        if (result.success) {
+          if (result.skipped) {
+            results[index] = { success: true, skipped: true, ...simulatedFlag, action, response: result.response };
             log(`SKIP add ${playlistId} ${action.videoId} (already in playlist)`);
           } else {
-            results[index] = { success: true, ...simulatedFlag, action, response };
+            results[index] = { success: true, ...simulatedFlag, action, response: result.response };
             log(`OK add ${playlistId} ${action.videoId}`);
           }
-          reportProgress();
-        });
-      } catch (error) {
-        addEntries.forEach(({ action, index }) => {
-          results[index] = { success: false, ...simulatedFlag, action, error: error.message };
-          log(`FAIL add ${playlistId} ${action.videoId}: ${error.message}`);
-          reportProgress();
-        });
-      }
+        } else {
+          results[index] = { success: false, ...simulatedFlag, action, error: result.error };
+          log(`FAIL add ${playlistId} ${action.videoId}: ${result.error}`);
+        }
+        reportProgress();
+      });
     }
   }
 

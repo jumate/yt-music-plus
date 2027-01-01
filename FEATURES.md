@@ -117,7 +117,8 @@ This document provides a comprehensive list of features for the YouTube Music + 
     - A `remove` whose track is no longer in the playlist is reported as **skipped** (`success: true, skipped: true`) instead of a failure, so re-importing the same file is idempotent.
     - Adds check the current playlist state and skip video ids already present (client-side dedupe, because `DEDUPE_OPTION_SKIP` is not reliably honored), so re-importing never duplicates tracks.
     - Actions are processed per playlist with one remove batch and one add batch (playlist state is fetched once per playlist), so large files import quickly.
-    - A failure in one batch is recorded per action and does not abort the remaining playlists/batches.
+    - If a playlist batch request fails (e.g. HTTP 400 because one video is unavailable), the actions of that batch are retried individually, so only the problematic video is reported as failed and the rest still apply.
+    - A failure in one batch is recorded per action and does not abort the remaining playlists/batches. HTTP errors now include the server error message when available.
     - Progress is shown via a progress bar and footer text; the final summary reports `ok / omitidas / fallidas` counts and lists failed actions with their reasons.
     - Per-action results are logged to the YouTube Music page console (`[Import] ...`); the last applied import log is stored in `chrome.storage.local` (`yt-music-plus-lastImportLog`).
 - **Testable Case**: Open the popup, click "Importar JSON Cambios", load a valid JSON (success message appears), tick "Modo simulación" and run to see the list of would-be changes without playlist modifications; untick it and run for real; verify progress, summary and that re-importing the same file reports all actions as skipped (no duplicates, no errors).

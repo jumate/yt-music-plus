@@ -20,6 +20,38 @@ export class YTMusicAPI {
   }
 
   /**
+   * Builds an Error for a failed HTTP response, appending the server's error
+   * message when available (helps diagnosing 400 responses from edit_playlist).
+   * @private
+   */
+  async #buildHttpError(response) {
+    let detail = '';
+    try {
+      if (typeof response.text === 'function') {
+        const raw = await response.text();
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            detail = parsed?.error?.message || parsed?.error?.status || '';
+          } catch (parseError) {
+            detail = raw.slice(0, 200);
+          }
+        }
+      }
+    } catch (readError) {
+      // Body could not be read; keep the status-only message
+    }
+
+    const suffix = detail ? ` - ${detail}` : '';
+    const error = new Error(`HTTP error! status: ${response.status}${suffix}`);
+    error.status = response.status;
+    if (response.status === 401 || response.status === 403) {
+      error.isTokenExpired = true;
+    }
+    return error;
+  }
+
+  /**
    * Makes a GET request to the YouTube Music API
    * @async
    */
@@ -41,12 +73,7 @@ export class YTMusicAPI {
     });
 
     if (!response.ok) {
-      const error = new Error(`HTTP error! status: ${response.status}`);
-      error.status = response.status;
-      if (response.status === 401 || response.status === 403) {
-        error.isTokenExpired = true;
-      }
-      throw error;
+      throw await this.#buildHttpError(response);
     }
 
     const data = await response.json();
@@ -83,12 +110,7 @@ export class YTMusicAPI {
     });
 
     if (!response.ok) {
-      const error = new Error(`HTTP error! status: ${response.status}`);
-      error.status = response.status;
-      if (response.status === 401 || response.status === 403) {
-        error.isTokenExpired = true;
-      }
-      throw error;
+      throw await this.#buildHttpError(response);
     }
 
     const data = await response.json();
