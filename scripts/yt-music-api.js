@@ -483,23 +483,61 @@ async removeItemsFromPlaylist(playlistId, items) {
   }
 
   /**
+   * Checks whether a video can be played (and therefore added to a playlist).
+   * Returns null when the playability could not be determined.
+   * @async
+   * @param {string} videoId - YouTube video ID
+   * @returns {Promise<boolean|null>}
+   */
+  async isVideoPlayable(videoId) {
+    if (!videoId) return false;
+
+    try {
+      const response = await this.makePostRequest('/youtubei/v1/player?prettyPrint=false', {
+        context: this.getInnertubeContext(),
+        videoId
+      });
+
+      const status = response?.playabilityStatus?.status;
+      if (!status) return null;
+      if (status === 'OK') return true;
+      if (status === 'ERROR' || status === 'UNPLAYABLE') return false;
+      return null;
+    } catch (error) {
+      if (error?.isTokenExpired || error?.status === 401 || error?.status === 403) throw error;
+      if (error?.status === 400) return false;
+      return null;
+    }
+  }
+
+  /**
    * Adds tracks to a playlist, skipping video ids that already exist in it.
    * Dedupe is done client-side because YouTube Music does not reliably honor
    * DEDUPE_OPTION_SKIP, so re-running an import never creates duplicates.
+   * When dryRun is set, unplayable video ids (deleted/private videos) are also
+   * reported in `unavailable` so previews match what a real run would do.
    * @async
    * @param {string} playlistId - The ID of the playlist
    * @param {Array<string>} videoIds - Array of video IDs to add
    * @param {{ dryRun?: boolean }} [options] - dryRun: compute what would be added without applying
-   * @returns {Promise<{added: number, skipped: Array<string>}>}
+   * @returns {Promise<{added: number, skipped: Array<string>, unavailable: Array<string>}>}
    */
   async addTracks(playlistId, videoIds, { dryRun = false } = {}) {
-    if (!videoIds || videoIds.length === 0) return { added: 0, skipped: [] };
+    if (!videoIds || videoIds.length === 0) return { added: 0, skipped: [], unavailable: [] };
 
     const items = await this.getPlaylistItems(playlistId);
     const existing = new Set(items.map((item) => item?.videoId).filter(Boolean));
     const uniqueIds = [...new Set(videoIds)];
     const skipped = uniqueIds.filter((videoId) => existing.has(videoId));
-    const toAdd = uniqueIds.filter((videoId) => !existing.has(videoId));
+    let toAdd = uniqueIds.filter((videoId) => !existing.has(videoId));
+    const unavailable = [];
+
+    if (dryRun && toAdd.length > 0) {
+      const checks = await Promise.all(toAdd.map(async (videoId) => [videoId, await this.isVideoPlayable(videoId)]));
+      const playable = checks.filter(([, isPlayable]) => isPlayable !== false).map(([videoId]) => videoId);
+      unavailable.push(...checks.filter(([, isPlayable]) => isPlayable === false).map(([videoId]) => videoId));
+      toAdd = playable;
+    }
 
     if (toAdd.length > 0 && !dryRun) {
       const success = await this.addItemsToPlaylist(playlistId, toAdd);
@@ -508,7 +546,7 @@ async removeItemsFromPlaylist(playlistId, items) {
       }
     }
 
-    return { added: toAdd.length, skipped };
+    return { added: toAdd.length, skipped, unavailable };
   }
 
   /**

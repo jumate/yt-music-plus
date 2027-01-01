@@ -124,7 +124,7 @@ export async function executeActions(actions, apiClient, onProgress, logger = co
    * single bad video does not fail the whole playlist batch.
    * @returns {Promise<Map<string, {success: boolean, skipped?: boolean, response?: any, error?: string}>>}
    */
-  const runBatchWithFallback = async (playlistId, videoIds, batchCall, singleCall, failureMessage) => {
+  const runBatchWithFallback = async (playlistId, videoIds, batchCall, singleCall, failureMessage, classifyUnavailable = null) => {
     const outcome = new Map();
 
     const ensureOk = (response) => {
@@ -132,32 +132,67 @@ export async function executeActions(actions, apiClient, onProgress, logger = co
       return response;
     };
 
+    const isUnavailable = async (videoId) => {
+      if (!classifyUnavailable) return false;
+      try {
+        return await classifyUnavailable(videoId);
+      } catch (checkError) {
+        return false;
+      }
+    };
+
     try {
       const response = ensureOk(await batchCall(videoIds));
       const skippedIds = new Set(Array.isArray(response?.skipped) ? response.skipped : []);
+      const unavailableIds = new Set(Array.isArray(response?.unavailable) ? response.unavailable : []);
       videoIds.forEach((videoId) => {
-        outcome.set(videoId, { success: true, skipped: skippedIds.has(videoId), response });
+        const unavailable = unavailableIds.has(videoId);
+        outcome.set(videoId, {
+          success: true,
+          skipped: skippedIds.has(videoId) || unavailable,
+          unavailable,
+          response
+        });
       });
       return outcome;
     } catch (error) {
       if (videoIds.length <= 1) {
-        videoIds.forEach((videoId) => outcome.set(videoId, { success: false, error: error.message }));
+        for (const videoId of videoIds) {
+          if (await isUnavailable(videoId)) {
+            outcome.set(videoId, { success: true, skipped: true, unavailable: true });
+          } else {
+            outcome.set(videoId, { success: false, error: error.message });
+          }
+        }
         return outcome;
       }
 
       log(`Batch for playlist ${playlistId} failed (${error.message}); retrying ${videoIds.length} action(s) individually`);
       for (const videoId of videoIds) {
+        if (await isUnavailable(videoId)) {
+          outcome.set(videoId, { success: true, skipped: true, unavailable: true });
+          continue;
+        }
         try {
           const response = ensureOk(await singleCall(videoId));
-          const skipped = Array.isArray(response?.skipped) && response.skipped.includes(videoId);
-          outcome.set(videoId, { success: true, skipped, response });
+          const skipped = (Array.isArray(response?.skipped) && response.skipped.includes(videoId))
+            || (Array.isArray(response?.unavailable) && response.unavailable.includes(videoId));
+          outcome.set(videoId, { success: true, skipped, unavailable: false, response });
         } catch (singleError) {
-          outcome.set(videoId, { success: false, error: singleError.message });
+          if (await isUnavailable(videoId)) {
+            outcome.set(videoId, { success: true, skipped: true, unavailable: true });
+          } else {
+            outcome.set(videoId, { success: false, error: singleError.message });
+          }
         }
       }
       return outcome;
     }
   };
+
+  const classifyUnavailableVideo = (apiClient && typeof apiClient.isVideoPlayable === 'function')
+    ? async (videoId) => (await apiClient.isVideoPlayable(videoId)) === false
+    : null;
 
   const groups = new Map();
   list.forEach((action, index) => {
@@ -213,15 +248,16 @@ export async function executeActions(actions, apiClient, onProgress, logger = co
         videoIds,
         (ids) => apiClient.addTracks(playlistId, ids, { dryRun: simulate }),
         (id) => apiClient.addTracks(playlistId, [id], { dryRun: simulate }),
-        `Failed to add tracks to playlist ${playlistId}`
+        `Failed to add tracks to playlist ${playlistId}`,
+        classifyUnavailableVideo
       );
 
       addEntries.forEach(({ action, index }) => {
         const result = outcome.get(action.videoId);
         if (result.success) {
           if (result.skipped) {
-            results[index] = { success: true, skipped: true, ...simulatedFlag, action, response: result.response };
-            log(`SKIP add ${playlistId} ${action.videoId} (already in playlist)`);
+            results[index] = { success: true, skipped: true, ...(result.unavailable ? { unavailable: true } : {}), ...simulatedFlag, action, response: result.response };
+            log(`SKIP add ${playlistId} ${action.videoId} (${result.unavailable ? 'video unavailable' : 'already in playlist'})`);
           } else {
             results[index] = { success: true, ...simulatedFlag, action, response: result.response };
             log(`OK add ${playlistId} ${action.videoId}`);

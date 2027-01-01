@@ -276,6 +276,53 @@ describe('change-importer', () => {
       expect(apiClient.addTracks).toHaveBeenCalledTimes(1);
     });
 
+    it('marks an add for an unplayable video as skipped instead of failed', async () => {
+      const apiClient = makeClient();
+      apiClient.addTracks.mockRejectedValue(new Error('HTTP error! status: 400'));
+      apiClient.isVideoPlayable = vi.fn().mockResolvedValue(false);
+      const actions = [{ type: 'add', playlistId: 'PLA', videoId: 'dead' }];
+
+      const results = await executeActions(actions, apiClient, null, { log: vi.fn() });
+
+      expect(results[0]).toMatchObject({ success: true, skipped: true, unavailable: true });
+      expect(apiClient.isVideoPlayable).toHaveBeenCalledWith('dead');
+      expect(summarizeResults(results)).toMatchObject({ total: 1, succeeded: 0, skipped: 1, failed: 0 });
+    });
+
+    it('classifies only the unplayable video as skipped when a batch fails', async () => {
+      const apiClient = makeClient();
+      apiClient.addTracks.mockImplementation(async (playlistId, videoIds) => {
+        if (videoIds.length > 1) throw new Error('HTTP error! status: 400');
+        if (videoIds[0] === 'dead') throw new Error('HTTP error! status: 400');
+        return { added: 1, skipped: [], unavailable: [] };
+      });
+      apiClient.isVideoPlayable = vi.fn().mockImplementation(async (id) => id !== 'dead');
+      const actions = [
+        { type: 'add', playlistId: 'PLA', videoId: 'ok1' },
+        { type: 'add', playlistId: 'PLA', videoId: 'dead' }
+      ];
+
+      const results = await executeActions(actions, apiClient, null, { log: vi.fn() });
+
+      expect(results[0]).toMatchObject({ success: true });
+      expect(results[1]).toMatchObject({ success: true, skipped: true, unavailable: true });
+      expect(apiClient.addTracks).toHaveBeenCalledTimes(2);
+    });
+
+    it('marks adds reported as unavailable by the api client as skipped', async () => {
+      const apiClient = makeClient();
+      apiClient.addTracks.mockResolvedValue({ added: 1, skipped: [], unavailable: ['dead'] });
+      const actions = [
+        { type: 'add', playlistId: 'PLA', videoId: 'ok1' },
+        { type: 'add', playlistId: 'PLA', videoId: 'dead' }
+      ];
+
+      const results = await executeActions(actions, apiClient, null, { log: vi.fn() }, { simulate: true });
+
+      expect(results[0]).toMatchObject({ success: true, simulated: true });
+      expect(results[1]).toMatchObject({ success: true, skipped: true, unavailable: true, simulated: true });
+    });
+
     it('handles empty action lists', async () => {
       const onProgress = vi.fn();
       const results = await executeActions([], makeClient(), onProgress, { log: vi.fn() });

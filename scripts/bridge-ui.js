@@ -605,7 +605,8 @@ export class BridgeUI {
       if (!result.success) {
         line = `FALLÓ ${isRemove ? 'BORRAR' : 'AÑADIR'} ${name} en ${action.playlistId || '?'}: ${result.error || 'unknown error'}`;
       } else if (result.skipped) {
-        const reason = isRemove ? 'no está en la playlist' : 'ya existe en la playlist';
+        let reason = isRemove ? 'no está en la playlist' : 'ya existe en la playlist';
+        if (result.unavailable) reason = 'vídeo no disponible';
         line = `OMITIR ${isRemove ? 'BORRAR' : 'AÑADIR'} ${name} en ${action.playlistId || '?'} (${reason})`;
       } else {
         line = `${isRemove ? 'BORRAR' : 'AÑADIR'} ${name} en ${action.playlistId || '?'}`;

@@ -294,7 +294,7 @@ describe('YTMusicAPI', () => {
   describe('addTracks', () => {
     it('should return an empty result for empty videoIds', async () => {
       const result = await api.addTracks('PL123', []);
-      expect(result).toEqual({ added: 0, skipped: [] });
+      expect(result).toEqual({ added: 0, skipped: [], unavailable: [] });
     });
 
     it('should skip video ids already present in the playlist', async () => {
@@ -305,7 +305,7 @@ describe('YTMusicAPI', () => {
 
       const result = await api.addTracks('PL123', ['vid1', 'vid2', 'vid2']);
 
-      expect(result).toEqual({ added: 1, skipped: ['vid1'] });
+      expect(result).toEqual({ added: 1, skipped: ['vid1'], unavailable: [] });
       expect(addSpy).toHaveBeenCalledWith('PL123', ['vid2']);
     });
 
@@ -317,7 +317,7 @@ describe('YTMusicAPI', () => {
 
       const result = await api.addTracks('PL123', ['vid1']);
 
-      expect(result).toEqual({ added: 0, skipped: ['vid1'] });
+      expect(result).toEqual({ added: 0, skipped: ['vid1'], unavailable: [] });
       expect(addSpy).not.toHaveBeenCalled();
     });
 
@@ -335,9 +335,64 @@ describe('YTMusicAPI', () => {
       ]);
       const addSpy = vi.spyOn(api, 'addItemsToPlaylist').mockResolvedValue(true);
 
+      vi.spyOn(api, 'isVideoPlayable').mockResolvedValue(true);
       const result = await api.addTracks('PL123', ['vid1', 'vid2'], { dryRun: true });
 
-      expect(result).toEqual({ added: 1, skipped: ['vid1'] });
+      expect(result).toEqual({ added: 1, skipped: ['vid1'], unavailable: [] });
+      expect(addSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('isVideoPlayable', () => {
+    it('returns true when the player reports OK', async () => {
+      vi.spyOn(api, 'makePostRequest').mockResolvedValue({ playabilityStatus: { status: 'OK' } });
+      await expect(api.isVideoPlayable('vid1')).resolves.toBe(true);
+    });
+
+    it('returns false when the player reports an error or unplayable status', async () => {
+      vi.spyOn(api, 'makePostRequest').mockResolvedValue({ playabilityStatus: { status: 'ERROR' } });
+      await expect(api.isVideoPlayable('vid1')).resolves.toBe(false);
+
+      vi.spyOn(api, 'makePostRequest').mockResolvedValue({ playabilityStatus: { status: 'UNPLAYABLE' } });
+      await expect(api.isVideoPlayable('vid2')).resolves.toBe(false);
+    });
+
+    it('returns null for indeterminate statuses (e.g. LOGIN_REQUIRED)', async () => {
+      vi.spyOn(api, 'makePostRequest').mockResolvedValue({ playabilityStatus: { status: 'LOGIN_REQUIRED' } });
+      await expect(api.isVideoPlayable('vid1')).resolves.toBeNull();
+    });
+
+    it('returns false on HTTP 400', async () => {
+      const error = new Error('HTTP error! status: 400');
+      error.status = 400;
+      vi.spyOn(api, 'makePostRequest').mockRejectedValue(error);
+      await expect(api.isVideoPlayable('vid1')).resolves.toBe(false);
+    });
+
+    it('returns null when playability is unknown', async () => {
+      vi.spyOn(api, 'makePostRequest').mockResolvedValue({});
+      await expect(api.isVideoPlayable('vid1')).resolves.toBeNull();
+      vi.spyOn(api, 'makePostRequest').mockRejectedValue(new Error('network down'));
+      await expect(api.isVideoPlayable('vid2')).resolves.toBeNull();
+    });
+
+    it('propagates token expired errors', async () => {
+      const error = new Error('HTTP error! status: 401');
+      error.status = 401;
+      vi.spyOn(api, 'makePostRequest').mockRejectedValue(error);
+      await expect(api.isVideoPlayable('vid1')).rejects.toThrow('HTTP error! status: 401');
+    });
+  });
+
+  describe('addTracks', () => {
+    it('reports unplayable videos in unavailable when previewing (dryRun)', async () => {
+      vi.spyOn(api, 'getPlaylistItems').mockResolvedValue([]);
+      vi.spyOn(api, 'isVideoPlayable').mockImplementation(async (id) => id !== 'dead');
+      const addSpy = vi.spyOn(api, 'addItemsToPlaylist').mockResolvedValue(true);
+
+      const result = await api.addTracks('PL123', ['ok1', 'dead'], { dryRun: true });
+
+      expect(result).toEqual({ added: 1, skipped: [], unavailable: ['dead'] });
       expect(addSpy).not.toHaveBeenCalled();
     });
   });

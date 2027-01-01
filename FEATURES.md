@@ -116,6 +116,7 @@ This document provides a comprehensive list of features for the YouTube Music + 
     - Removals resolve each track's `setVideoId` from the current playlist state.
     - A `remove` whose track is no longer in the playlist is reported as **skipped** (`success: true, skipped: true`) instead of a failure, so re-importing the same file is idempotent.
     - Adds check the current playlist state and skip video ids already present (client-side dedupe, because `DEDUPE_OPTION_SKIP` is not reliably honored), so re-importing never duplicates tracks.
+    - Unplayable videos (deleted/private/unavailable, detected via `/youtubei/v1/player` playability status) are reported as skipped instead of failed, both in real imports and in simulation mode, so they never show up as errors.
     - Actions are processed per playlist with one remove batch and one add batch (playlist state is fetched once per playlist), so large files import quickly.
     - If a playlist batch request fails (e.g. HTTP 400 because one video is unavailable), the actions of that batch are retried individually, so only the problematic video is reported as failed and the rest still apply.
     - A failure in one batch is recorded per action and does not abort the remaining playlists/batches. HTTP errors now include the server error message when available.
